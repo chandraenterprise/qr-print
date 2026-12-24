@@ -143,7 +143,7 @@
     <label class="upload-box" for="custFile">
       <div style="font-size:2rem; margin-bottom:6px;">📤</div>
       <strong>এখানে ক্লিক করে এক বা একাধিক ফাইল (JPG / PNG / PDF) সিলেক্ট করুন</strong>
-      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">ছবি সিলেক্ট করলেই ৪-কোণা স্ক্যানার খুলে যাবে। বাঁকা ছবিকেও টেনে সোজা চারকোনা করা যাবে।</div>
+      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">ছবি সিলেক্ট করলে প্রথমে পুরো ছবিটাই সিলেক্ট হয়ে থাকবে। প্রয়োজনমতো ৪-কোণা টেনে ক্রপ ও সোজা করুন।</div>
     </label>
     <input type="file" id="custFile" accept="image/*,.pdf" multiple class="hidden">
 
@@ -206,7 +206,7 @@
       <h3>📐 ৪-কোণা সিলেক্ট করে সোজা করুন</h3>
       <span id="cropCounter" style="font-size:0.82rem; opacity:0.9;"></span>
     </div>
-    <div class="hint-bar">আঙুল বা মাউস দিয়ে নীল গোল ৪টি কোণা ডকুমেন্টের ৪ কোণায় বসিয়ে দিন</div>
+    <div class="hint-bar">পুরো ছবি সিলেক্ট করা আছে। দরকার হলে ৪টি নীল গোল ডট টেনে ক্রপ করুন।</div>
     <div class="crop-stage" id="cropStage">
       <canvas id="editorCanvas"></canvas>
     </div>
@@ -214,7 +214,7 @@
       <div class="quick-tools">
         <button type="button" class="btn btn-outline btn-sm" id="btnRotate90">↻ 90° ঘোরান</button>
         <button type="button" class="btn btn-primary btn-sm" id="btnMagicScan">✨ Magic Scan (B&W)</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnResetCorners">🔄 রিসেট</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnResetCorners">🔄 ফুল সিলেক্ট</button>
       </div>
 
       <div class="slider-row">
@@ -256,7 +256,6 @@
   let cropQueue = [];
   let currentEditingId = null;
 
-  // 4-Corner Editor state
   const cropModal = document.getElementById('cropModal');
   const cropStage = document.getElementById('cropStage');
   const editorCanvas = document.getElementById('editorCanvas');
@@ -267,8 +266,8 @@
   const valContrast = document.getElementById('valContrast');
 
   let activeImg = new Image();
-  let sourceCanvas = document.createElement('canvas'); // Holds rotated full-res image
-  let corners = []; // [{x, y}] in sourceCanvas coordinates: TL, TR, BR, BL
+  let sourceCanvas = document.createElement('canvas');
+  let corners = [];
   let draggingIdx = -1;
   let isMagicScan = false;
   let dispScale = 1;
@@ -380,7 +379,6 @@
 
     activeImg = new Image();
     activeImg.onload = () => {
-      // Scale down huge camera photos slightly for fast browser perspective warping
       const maxDim = 1400;
       let w = activeImg.naturalWidth;
       let h = activeImg.naturalHeight;
@@ -401,16 +399,15 @@
     activeImg.src = item.originalDataUrl;
   }
 
+  // Always auto-select FULL image by default (exact 4 corners)
   function resetDefaultCorners() {
     const w = sourceCanvas.width;
     const h = sourceCanvas.height;
-    const padX = Math.round(w * 0.08);
-    const padY = Math.round(h * 0.08);
     corners = [
-      { x: padX, y: padY },         // Top-Left
-      { x: w - padX, y: padY },     // Top-Right
-      { x: w - padX, y: h - padY }, // Bottom-Right
-      { x: padX, y: h - padY }      // Bottom-Left
+      { x: 0, y: 0 },     // Top-Left
+      { x: w, y: 0 },     // Top-Right
+      { x: w, y: h },     // Bottom-Right
+      { x: 0, y: h }      // Bottom-Left
     ];
   }
 
@@ -420,31 +417,35 @@
     const sw = sourceCanvas.width;
     const sh = sourceCanvas.height;
 
-    dispScale = Math.min((stageW - 24) / sw, (stageH - 24) / sh);
-    editorCanvas.width = Math.round(sw * dispScale);
-    editorCanvas.height = Math.round(sh * dispScale);
+    // Extra padding so the 4 corner dots sitting on exact edges are easy to grab
+    dispScale = Math.min((stageW - 44) / sw, (stageH - 44) / sh);
+    editorCanvas.width = Math.round(sw * dispScale) + 32;
+    editorCanvas.height = Math.round(sh * dispScale) + 32;
     drawEditor();
   }
+
+  const PAD = 16; // canvas visual margin so corner handles at (0,0)-(w,h) are never clipped
 
   function drawEditor() {
     const cw = editorCanvas.width;
     const ch = editorCanvas.height;
     eCtx.clearRect(0, 0, cw, ch);
 
-    // Draw image with live brightness/contrast/scan preview
+    const drawW = Math.round(sourceCanvas.width * dispScale);
+    const drawH = Math.round(sourceCanvas.height * dispScale);
+
     const b = rangeBrightness.value;
     const c = rangeContrast.value;
     eCtx.save();
     eCtx.filter = `brightness(${b}%) contrast(${c}%) ${isMagicScan ? 'grayscale(100%)' : ''}`;
-    eCtx.drawImage(sourceCanvas, 0, 0, cw, ch);
+    eCtx.drawImage(sourceCanvas, PAD, PAD, drawW, drawH);
     eCtx.restore();
 
-    // Darken outside the 4-corner polygon
-    const pts = corners.map(p => ({ x: p.x * dispScale, y: p.y * dispScale }));
+    const pts = corners.map(p => ({ x: PAD + p.x * dispScale, y: PAD + p.y * dispScale }));
     eCtx.save();
     eCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     eCtx.beginPath();
-    eCtx.rect(0, 0, cw, ch);
+    eCtx.rect(PAD, PAD, drawW, drawH);
     eCtx.moveTo(pts[0].x, pts[0].y);
     eCtx.lineTo(pts[1].x, pts[1].y);
     eCtx.lineTo(pts[2].x, pts[2].y);
@@ -453,7 +454,6 @@
     eCtx.fill('evenodd');
     eCtx.restore();
 
-    // Draw polygon border
     eCtx.save();
     eCtx.strokeStyle = '#38bdf8';
     eCtx.lineWidth = 3;
@@ -463,7 +463,6 @@
     eCtx.closePath();
     eCtx.stroke();
 
-    // Draw 4 draggable corner handles
     for (let i = 0; i < 4; i++) {
       eCtx.beginPath();
       eCtx.arc(pts[i].x, pts[i].y, 13, 0, Math.PI * 2);
@@ -489,10 +488,10 @@
   function onPointerDown(evt) {
     const pos = getPointerPos(evt);
     let bestIdx = -1;
-    let bestDist = 34; // Easy touch hit radius
+    let bestDist = 36;
     for (let i = 0; i < 4; i++) {
-      const px = corners[i].x * dispScale;
-      const py = corners[i].y * dispScale;
+      const px = PAD + corners[i].x * dispScale;
+      const py = PAD + corners[i].y * dispScale;
       const d = Math.hypot(pos.x - px, pos.y - py);
       if (d < bestDist) {
         bestDist = d;
@@ -509,8 +508,8 @@
     if (draggingIdx === -1) return;
     evt.preventDefault();
     const pos = getPointerPos(evt);
-    const sx = Math.max(0, Math.min(sourceCanvas.width, pos.x / dispScale));
-    const sy = Math.max(0, Math.min(sourceCanvas.height, pos.y / dispScale));
+    const sx = Math.max(0, Math.min(sourceCanvas.width, (pos.x - PAD) / dispScale));
+    const sy = Math.max(0, Math.min(sourceCanvas.height, (pos.y - PAD) / dispScale));
     corners[draggingIdx] = { x: sx, y: sy };
     drawEditor();
   }
@@ -574,7 +573,6 @@
     processNextCropInQueue();
   };
 
-  // Solve 3x3 Homography matrix mapping destination rectangle -> source 4 corners
   function computeHomography(srcPts, dstPts) {
     const A = [];
     const b = [];
@@ -586,7 +584,6 @@
       A.push([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy]);
       b.push(sy);
     }
-    // Gaussian elimination
     const n = 8;
     for (let i = 0; i < n; i++) {
       let maxRow = i;
@@ -675,7 +672,6 @@
         }
         outCtx.putImageData(outImgData, 0, 0);
 
-        // Apply Brightness, Contrast & Magic Scan
         const finalCanvas = document.createElement('canvas');
         finalCanvas.width = outW;
         finalCanvas.height = outH;
