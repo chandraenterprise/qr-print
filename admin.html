@@ -62,11 +62,15 @@
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-outline { background: #fff; color: var(--text); border: 1.5px solid var(--border); }
 
-    .auto-print-bar {
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-      padding: 12px 16px; border-radius: 10px; background: #f8fafc; border: 1.5px solid var(--border); margin-bottom: 16px;
+    .toggles-row {
+      display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
     }
-    .switch { position: relative; display: inline-block; width: 54px; height: 28px; }
+    .auto-print-bar {
+      flex: 1; min-width: 260px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 12px 16px; border-radius: 10px; background: #f8fafc; border: 1.5px solid var(--border);
+    }
+    .switch { position: relative; display: inline-block; width: 54px; height: 28px; flex-shrink: 0; }
     .switch input { opacity: 0; width: 0; height: 0; }
     .slider {
       position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
@@ -115,8 +119,21 @@
 
     #printCanvasArea { display: none; }
 
+    /* Named Pages for Smart Auto-Orientation (Portrait stays Portrait, Landscape stays Landscape) */
+    @page {
+      margin: 6mm;
+      size: A4 portrait;
+    }
+    @page portrait_page {
+      size: A4 portrait;
+      margin: 6mm;
+    }
+    @page landscape_page {
+      size: A4 landscape;
+      margin: 6mm;
+    }
+
     @media print {
-      @page { margin: 8mm; size: auto; }
       html, body {
         background: #fff !important;
         margin: 0 !important;
@@ -132,24 +149,49 @@
         margin: 0 !important;
         padding: 0 !important;
       }
-      .print-page-single {
+      .print-page-portrait {
+        page: portrait_page;
         width: 100%;
-        text-align: center;
+        height: 280mm;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         page-break-after: always;
         break-after: page;
       }
-      .print-page-single:last-child {
+      .print-page-portrait:last-child,
+      .print-page-landscape:last-child {
         page-break-after: auto;
         break-after: auto;
       }
-      .print-page-single img {
+      .print-page-portrait img {
         max-width: 100%;
-        max-height: 270mm;
+        max-height: 276mm;
+        width: auto;
+        height: auto;
         object-fit: contain;
         display: block;
-        margin: 0 auto;
+      }
+      .print-page-landscape {
+        page: landscape_page;
+        width: 100%;
+        height: 194mm;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        page-break-after: always;
+        break-after: page;
+      }
+      .print-page-landscape img {
+        max-width: 100%;
+        max-height: 190mm;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        display: block;
       }
       .print-a4-grid {
+        page: portrait_page;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -185,15 +227,28 @@
 
   <!-- SHOP OPERATOR DASHBOARD -->
   <div id="viewShop">
-    <div class="auto-print-bar">
-      <div>
-        <strong>⚡ অটো-প্রিন্ট মোড (Auto Print):</strong>
-        <span id="autoPrintStatus" style="margin-left:6px; font-weight:700; color:var(--danger);">OFF</span>
+    <div class="toggles-row">
+      <div class="auto-print-bar">
+        <div>
+          <strong>⚡ অটো-প্রিন্ট মোড:</strong>
+          <span id="autoPrintStatus" style="margin-left:6px; font-weight:700; color:var(--danger);">OFF</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoPrintToggle">
+          <span class="slider"></span>
+        </label>
       </div>
-      <label class="switch">
-        <input type="checkbox" id="autoPrintToggle">
-        <span class="slider"></span>
-      </label>
+
+      <div class="auto-print-bar">
+        <div>
+          <strong>🧭 স্মার্ট ওরিয়েন্টেশন (লম্বা/আড়াআড়ি অটো):</strong>
+          <span id="autoOrientStatus" style="margin-left:6px; font-weight:700; color:var(--success);">ON</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoOrientToggle">
+          <span class="slider"></span>
+        </label>
+      </div>
     </div>
 
     <div class="shop-grid">
@@ -325,6 +380,8 @@
   const viewQR = document.getElementById('viewQR');
   const autoPrintToggle = document.getElementById('autoPrintToggle');
   const autoPrintStatus = document.getElementById('autoPrintStatus');
+  const autoOrientToggle = document.getElementById('autoOrientToggle');
+  const autoOrientStatus = document.getElementById('autoOrientStatus');
   const queueList = document.getElementById('queueList');
   const pendingBadge = document.getElementById('pendingBadge');
   const popupToast = document.getElementById('popupToast');
@@ -346,6 +403,7 @@
     viewQR.classList.remove('hidden'); viewShop.classList.add('hidden');
   };
 
+  // Auto-Print toggle
   autoPrintToggle.checked = localStorage.getItem('chandra_autoprint') === 'true';
   updateAutoPrintLabel();
   autoPrintToggle.addEventListener('change', () => {
@@ -354,11 +412,29 @@
   });
   function updateAutoPrintLabel() {
     if (autoPrintToggle.checked) {
-      autoPrintStatus.textContent = 'ON (নতুন রিকোয়েস্ট এলেই অটো-প্রিন্ট হবে)';
+      autoPrintStatus.textContent = 'ON';
       autoPrintStatus.style.color = 'var(--success)';
     } else {
-      autoPrintStatus.textContent = 'OFF (কম্পিউটার থেকে কনফার্ম করলে প্রিন্ট হবে)';
+      autoPrintStatus.textContent = 'OFF';
       autoPrintStatus.style.color = 'var(--danger)';
+    }
+  }
+
+  // Smart Auto-Orientation toggle (Portrait stays Portrait, Landscape stays Landscape)
+  const savedOrient = localStorage.getItem('chandra_autoorient');
+  autoOrientToggle.checked = savedOrient === null ? true : savedOrient === 'true';
+  updateAutoOrientLabel();
+  autoOrientToggle.addEventListener('change', () => {
+    localStorage.setItem('chandra_autoorient', autoOrientToggle.checked);
+    updateAutoOrientLabel();
+  });
+  function updateAutoOrientLabel() {
+    if (autoOrientToggle.checked) {
+      autoOrientStatus.textContent = 'ON';
+      autoOrientStatus.style.color = 'var(--success)';
+    } else {
+      autoOrientStatus.textContent = 'OFF';
+      autoOrientStatus.style.color = 'var(--danger)';
     }
   }
 
@@ -539,18 +615,33 @@
     document.getElementById('noJobSelected').classList.remove('hidden');
   });
 
-  // Convert PDF Data URL to an array of high-res PNG Data URLs using PDF.js
-  async function renderPdfToImages(pdfDataUrl) {
+  // Detect image dimensions without rotating pixels
+  function getImageOrientation(dataUrl) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        resolve({
+          src: dataUrl,
+          isLandscape: img.naturalWidth > img.naturalHeight
+        });
+      };
+      img.onerror = () => resolve({ src: dataUrl, isLandscape: false });
+      img.src = dataUrl;
+    });
+  }
+
+  // Convert PDF Data URL to an array of { src, isLandscape } objects WITHOUT rotating pixels
+  async function renderPdfToPages(pdfDataUrl) {
     const base64 = pdfDataUrl.includes(',') ? pdfDataUrl.split(',')[1] : pdfDataUrl;
     const raw = atob(base64);
     const uint8 = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) uint8[i] = raw.charCodeAt(i);
 
     const pdfDoc = await window.pdfjsLib.getDocument({ data: uint8 }).promise;
-    const pageImages = [];
+    const pages = [];
     for (let p = 1; p <= pdfDoc.numPages; p++) {
       const page = await pdfDoc.getPage(p);
-      const viewport = page.getViewport({ scale: 2.0 }); // High-res for crisp printing
+      const viewport = page.getViewport({ scale: 2.0 });
       const canvas = document.createElement('canvas');
       canvas.width = viewport.width;
       canvas.height = viewport.height;
@@ -558,9 +649,13 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport }).promise;
-      pageImages.push(canvas.toDataURL('image/png'));
+
+      pages.push({
+        src: canvas.toDataURL('image/png'),
+        isLandscape: canvas.width > canvas.height
+      });
     }
-    return pageImages;
+    return pages;
   }
 
   async function triggerFinalPrint(id, asA4Grid = false) {
@@ -572,26 +667,31 @@
     btnFinalPrint.textContent = '⏳ প্রিন্ট প্রস্তুত হচ্ছে...';
 
     try {
+      const smartOrient = !asA4Grid && autoOrientToggle.checked;
       const resolvedFiles = await resolveJobFiles(job);
       const printArea = document.getElementById('printCanvasArea');
-      const allPrintableImages = [];
+      const printablePages = []; // Array of { src, isLandscape }
 
       for (const f of resolvedFiles) {
         const isImg = f.fileType && f.fileType.startsWith('image/');
         const isPdf = (f.fileType && f.fileType.includes('pdf')) || (f.fileName && f.fileName.toLowerCase().endsWith('.pdf'));
 
         if (isImg) {
-          allPrintableImages.push(f.dataUrl);
+          const info = await getImageOrientation(f.dataUrl);
+          printablePages.push(info);
         } else if (isPdf && window.pdfjsLib) {
-          const pdfPages = await renderPdfToImages(f.dataUrl);
-          allPrintableImages.push(...pdfPages);
+          const pdfPages = await renderPdfToPages(f.dataUrl);
+          printablePages.push(...pdfPages);
         }
       }
 
-      if (asA4Grid && allPrintableImages.length >= 2) {
-        printArea.innerHTML = `<div class="print-a4-grid">${allPrintableImages.map(src => `<img src="${src}">`).join('')}</div>`;
-      } else if (allPrintableImages.length > 0) {
-        printArea.innerHTML = allPrintableImages.map(src => `<div class="print-page-single"><img src="${src}"></div>`).join('');
+      if (asA4Grid && printablePages.length >= 2) {
+        printArea.innerHTML = `<div class="print-a4-grid">${printablePages.map(p => `<img src="${p.src}">`).join('')}</div>`;
+      } else if (printablePages.length > 0) {
+        printArea.innerHTML = printablePages.map(p => {
+          const cls = (smartOrient && p.isLandscape) ? 'print-page-landscape' : 'print-page-portrait';
+          return `<div class="${cls}"><img src="${p.src}"></div>`;
+        }).join('');
       } else {
         alert('ফাইলটি প্রিন্টের জন্য প্রস্তুত করা যায়নি।');
         return;
