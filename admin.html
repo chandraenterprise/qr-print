@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CHANDRA ENTERPRISES - Shop Admin Dashboard</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- PDF.js for converting PDF pages to printable high-res images -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --primary: #0f4c81;
@@ -111,10 +113,8 @@
     .hidden { display: none !important; }
     .qr-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; background: #fff; border-radius: 10px; border: 1px solid var(--border); }
 
-    /* Print container completely hidden on screen */
     #printCanvasArea { display: none; }
 
-    /* Clean Print CSS to fix duplicate / extra blank pages */
     @media print {
       @page { margin: 8mm; size: auto; }
       html, body {
@@ -302,6 +302,10 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
   const firebaseConfig = {
     apiKey: "AIzaSyDFI_TwLpxZ2k6bQ8GlrLrGROfpc9mCDQc",
     authDomain: "santu-2dac2.firebaseapp.com",
@@ -325,10 +329,11 @@
   const pendingBadge = document.getElementById('pendingBadge');
   const popupToast = document.getElementById('popupToast');
   const btnPrintA4Grid = document.getElementById('btnPrintA4Grid');
+  const btnFinalPrint = document.getElementById('btnFinalPrint');
 
   let jobs = [];
   let selectedJobId = null;
-  let loadedFilesCache = {}; // { jobId: [{ fileName, fileType, dataUrl }] }
+  let loadedFilesCache = {};
   let lastNotifiedJobId = null;
   let isFirstLoad = true;
 
@@ -534,29 +539,78 @@
     document.getElementById('noJobSelected').classList.remove('hidden');
   });
 
+  // Convert PDF Data URL to an array of high-res PNG Data URLs using PDF.js
+  async function renderPdfToImages(pdfDataUrl) {
+    const base64 = pdfDataUrl.includes(',') ? pdfDataUrl.split(',')[1] : pdfDataUrl;
+    const raw = atob(base64);
+    const uint8 = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) uint8[i] = raw.charCodeAt(i);
+
+    const pdfDoc = await window.pdfjsLib.getDocument({ data: uint8 }).promise;
+    const pageImages = [];
+    for (let p = 1; p <= pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p);
+      const viewport = page.getViewport({ scale: 2.0 }); // High-res for crisp printing
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      pageImages.push(canvas.toDataURL('image/png'));
+    }
+    return pageImages;
+  }
+
   async function triggerFinalPrint(id, asA4Grid = false) {
     const job = jobs.find(j => j.id === id);
     if (!job) return;
-    const resolvedFiles = await resolveJobFiles(job);
 
-    const printArea = document.getElementById('printCanvasArea');
-    const imageFiles = resolvedFiles.filter(f => f.fileType && f.fileType.startsWith('image/'));
+    const origText = btnFinalPrint.textContent;
+    btnFinalPrint.disabled = true;
+    btnFinalPrint.textContent = '⏳ প্রিন্ট প্রস্তুত হচ্ছে...';
 
-    if (asA4Grid && imageFiles.length >= 2) {
-      printArea.innerHTML = `<div class="print-a4-grid">${imageFiles.map(f => `<img src="${f.dataUrl}">`).join('')}</div>`;
-    } else if (imageFiles.length > 0) {
-      printArea.innerHTML = imageFiles.map(f => `<div class="print-page-single"><img src="${f.dataUrl}"></div>`).join('');
-    } else {
-      printArea.innerHTML = `<div class="print-page-single" style="padding:20px;"><h2>PDF ফাইল: ${resolvedFiles[0].fileName}</h2><p>প্রিভিউ প্যানেল থেকে PDF-এর নিজস্ব প্রিন্ট বাটন ব্যবহার করে প্রিন্ট করুন।</p></div>`;
+    try {
+      const resolvedFiles = await resolveJobFiles(job);
+      const printArea = document.getElementById('printCanvasArea');
+      const allPrintableImages = [];
+
+      for (const f of resolvedFiles) {
+        const isImg = f.fileType && f.fileType.startsWith('image/');
+        const isPdf = (f.fileType && f.fileType.includes('pdf')) || (f.fileName && f.fileName.toLowerCase().endsWith('.pdf'));
+
+        if (isImg) {
+          allPrintableImages.push(f.dataUrl);
+        } else if (isPdf && window.pdfjsLib) {
+          const pdfPages = await renderPdfToImages(f.dataUrl);
+          allPrintableImages.push(...pdfPages);
+        }
+      }
+
+      if (asA4Grid && allPrintableImages.length >= 2) {
+        printArea.innerHTML = `<div class="print-a4-grid">${allPrintableImages.map(src => `<img src="${src}">`).join('')}</div>`;
+      } else if (allPrintableImages.length > 0) {
+        printArea.innerHTML = allPrintableImages.map(src => `<div class="print-page-single"><img src="${src}"></div>`).join('');
+      } else {
+        alert('ফাইলটি প্রিন্টের জন্য প্রস্তুত করা যায়নি।');
+        return;
+      }
+
+      await updateDoc(doc(db, "print_jobs", id), { status: 'printed' });
+      setTimeout(() => {
+        window.print();
+      }, 250);
+    } catch (err) {
+      console.error(err);
+      alert('PDF প্রিন্ট করতে সমস্যা হয়েছে! প্রিভিউ প্যানেল থেকে ডাউনলোড করে প্রিন্ট করুন।');
+    } finally {
+      btnFinalPrint.disabled = false;
+      btnFinalPrint.textContent = origText;
     }
-
-    await updateDoc(doc(db, "print_jobs", id), { status: 'printed' });
-    setTimeout(() => {
-      window.print();
-    }, 200);
   }
 
-  document.getElementById('btnFinalPrint').addEventListener('click', () => {
+  btnFinalPrint.addEventListener('click', () => {
     if (selectedJobId) triggerFinalPrint(selectedJobId, false);
   });
 
