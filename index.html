@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>CHANDRA ENTERPRISES - Print Upload & Payment</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <title>CHANDRA ENTERPRISES - Document Print Upload</title>
   <style>
     :root {
       --primary: #0f4c81;
       --primary-dark: #0a365c;
       --accent: #0284c7;
       --success: #15803d;
+      --danger: #b91c1c;
       --bg: #f1f5f9;
       --card: #ffffff;
       --text: #1e293b;
@@ -18,7 +18,7 @@
       --border: #cbd5e1;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 30px; }
 
     .topbar {
       background: var(--primary); color: #fff; padding: 14px 16px;
@@ -27,7 +27,7 @@
     .topbar h1 { font-size: 1.25rem; letter-spacing: 0.4px; }
     .topbar p { font-size: 0.82rem; opacity: 0.92; margin-top: 2px; }
 
-    .container { max-width: 660px; margin: 18px auto; padding: 0 12px; }
+    .container { max-width: 680px; margin: 18px auto; padding: 0 12px; }
     .card {
       background: var(--card); border-radius: 12px; border: 1px solid var(--border);
       box-shadow: 0 2px 10px rgba(0,0,0,0.05); padding: 18px; margin-bottom: 16px;
@@ -50,23 +50,80 @@
       padding: 22px 14px; text-align: center; cursor: pointer; margin-bottom: 14px; display: block;
     }
     .upload-box:hover { background: #e0f2fe; }
-    .file-list { margin-top: 8px; font-size: 0.85rem; color: var(--success); font-weight: 600; }
+
+    .file-preview-list {
+      display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;
+    }
+    .file-item {
+      display: flex; align-items: center; gap: 12px; background: #f8fafc;
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 10px;
+    }
+    .file-thumb {
+      width: 58px; height: 58px; object-fit: cover; border-radius: 6px;
+      border: 1px solid var(--border); background: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+      flex-shrink: 0;
+    }
+    .file-info { flex: 1; min-width: 0; }
+    .file-name { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .file-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
     .btn {
-      padding: 12px 16px; border: none; border-radius: 8px; font-size: 1rem;
+      padding: 10px 14px; border: none; border-radius: 8px; font-size: 0.92rem;
       font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+    .btn-primary { background: var(--primary); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
     .btn-success:hover { background: #166534; }
-    .btn-block { width: 100%; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border: 1.5px solid var(--border); }
+    .btn-block { width: 100%; padding: 13px; font-size: 1rem; }
 
-    .upi-box {
-      background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 10px;
-      padding: 14px; margin: 14px 0; text-align: center;
-    }
-    .upi-box h4 { color: var(--success); margin-bottom: 6px; }
-    .upi-qr-wrap { display: inline-block; background: #fff; padding: 8px; border-radius: 8px; border: 1px solid #bbf7d0; margin: 8px 0; }
     .hidden { display: none !important; }
+
+    /* 4-Corner Perspective Modal */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); z-index: 1000;
+      display: flex; align-items: center; justify-content: center; padding: 8px;
+    }
+    .modal-content {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 620px;
+      max-height: 97vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      padding: 10px 14px; background: var(--primary); color: #fff;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-header h3 { font-size: 0.98rem; }
+    .hint-bar {
+      background: #fef9c3; color: #854d0e; font-size: 0.78rem; padding: 6px 12px;
+      text-align: center; font-weight: 600; border-bottom: 1px solid #fde047;
+    }
+    .crop-stage {
+      background: #0f172a; width: 100%; height: 390px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden; touch-action: none; user-select: none;
+    }
+    #editorCanvas {
+      display: block; max-width: 100%; max-height: 100%; touch-action: none;
+    }
+    .crop-controls {
+      padding: 10px 14px; background: #f8fafc; border-top: 1px solid var(--border);
+      overflow-y: auto;
+    }
+    .slider-row {
+      display: grid; grid-template-columns: 95px 1fr 42px; align-items: center; gap: 8px;
+      margin-bottom: 6px; font-size: 0.82rem; font-weight: 600;
+    }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--primary); }
+    .quick-tools {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+    }
+    .modal-footer {
+      padding: 10px 14px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 8px; background: #fff;
+    }
   </style>
 </head>
 <body>
@@ -84,12 +141,13 @@
     </div>
 
     <label class="upload-box" for="custFile">
-      <div style="font-size:1.8rem; margin-bottom:6px;">📤</div>
-      <strong>এখানে ক্লিক করে ফাইল (JPG / PNG / ছোট PDF) সিলেক্ট করুন</strong>
-      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">ছবিগুলো নিজে থেকেই কমপ্রেস হয়ে দ্রুত আপলোড হবে (PDF সর্বোচ্চ 650 KB)</div>
-      <div id="custFileList" class="file-list"></div>
+      <div style="font-size:2rem; margin-bottom:6px;">📤</div>
+      <strong>এখানে ক্লিক করে এক বা একাধিক ফাইল (JPG / PNG / PDF) সিলেক্ট করুন</strong>
+      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">ছবি সিলেক্ট করলেই ৪-কোণা স্ক্যানার খুলে যাবে। বাঁকা ছবিকেও টেনে সোজা চারকোনা করা যাবে।</div>
     </label>
-    <input type="file" id="custFile" accept="image/*,.pdf" class="hidden">
+    <input type="file" id="custFile" accept="image/*,.pdf" multiple class="hidden">
+
+    <div id="filePreviewList" class="file-preview-list"></div>
 
     <div class="grid-2">
       <div class="form-group">
@@ -135,26 +193,51 @@
       <input type="text" id="custPages" value="All" placeholder="যেমন: All অথবা 1-3, 5">
     </div>
 
-    <div class="upi-box">
-      <h4>💳 অনলাইন পেমেন্ট (ঐচ্ছিক - 0% চার্জ)</h4>
-      <p style="font-size:0.82rem; color:var(--muted);">পেমেন্ট করে UTR নম্বর লিখুন অথবা দোকানে নগদ দিন</p>
-      <div class="upi-qr-wrap">
-        <div id="upiPaymentQR"></div>
-      </div>
-      <div style="font-size:0.85rem; font-weight:700; color:var(--primary); margin-bottom:8px;">
-        UPI ID: <span id="displayUpiId">9735351587@ybl</span>
-      </div>
-      <input type="text" id="custUtr" placeholder="পেমেন্ট করলে 12 সংখ্যার UTR নম্বর লিখুন (বা খালি রাখুন)" style="width:100%; max-width:360px;">
-    </div>
-
     <button class="btn btn-success btn-block" id="btnSubmitPrint">🚀 Print-এ পাঠান (Send to Shop)</button>
-    <div id="custMsg" style="margin-top:12px; text-align:center; font-weight:600; color:var(--success);"></div>
+    <div id="uploadProgress" style="margin-top:8px; text-align:center; font-size:0.85rem; color:var(--primary); font-weight:600;"></div>
+    <div id="custMsg" style="margin-top:10px; text-align:center; font-weight:600; color:var(--success);"></div>
+  </div>
+</div>
+
+<!-- 4-Corner Perspective Crop Modal -->
+<div class="modal-overlay hidden" id="cropModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>📐 ৪-কোণা সিলেক্ট করে সোজা করুন</h3>
+      <span id="cropCounter" style="font-size:0.82rem; opacity:0.9;"></span>
+    </div>
+    <div class="hint-bar">আঙুল বা মাউস দিয়ে নীল গোল ৪টি কোণা ডকুমেন্টের ৪ কোণায় বসিয়ে দিন</div>
+    <div class="crop-stage" id="cropStage">
+      <canvas id="editorCanvas"></canvas>
+    </div>
+    <div class="crop-controls">
+      <div class="quick-tools">
+        <button type="button" class="btn btn-outline btn-sm" id="btnRotate90">↻ 90° ঘোরান</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnMagicScan">✨ Magic Scan (B&W)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnResetCorners">🔄 রিসেট</button>
+      </div>
+
+      <div class="slider-row">
+        <label>আলো (Bright)</label>
+        <input type="range" id="rangeBrightness" min="50" max="200" value="100">
+        <span id="valBrightness">100%</span>
+      </div>
+      <div class="slider-row">
+        <label>স্পষ্টতা (Contrast)</label>
+        <input type="range" id="rangeContrast" min="50" max="250" value="100">
+        <span id="valContrast">100%</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="btnCancelCrop">বাদ দিন</button>
+      <button type="button" class="btn btn-success" id="btnSaveCrop">✅ সোজা ও সেভ করুন</button>
+    </div>
   </div>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyDFI_TwLpxZ2k6bQ8GlrLrGROfpc9mCDQc",
@@ -166,40 +249,37 @@
     measurementId: "G-6D8CHGNB96"
   };
 
-  const SHOP_UPI_ID = "9735351587@ybl";
-
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
-  document.getElementById('displayUpiId').textContent = SHOP_UPI_ID;
-  new QRCode(document.getElementById('upiPaymentQR'), {
-    text: `upi://pay?pa=${SHOP_UPI_ID}&pn=CHANDRA%20ENTERPRISES&cu=INR`,
-    width: 140, height: 140
-  });
+  let selectedFiles = [];
+  let cropQueue = [];
+  let currentEditingId = null;
 
-  function compressImage(file, maxWidth = 1280, quality = 0.72) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let w = img.width, h = img.height;
-          if (w > maxWidth) { h = Math.round((h * maxWidth) / w); w = maxWidth; }
-          canvas.width = w; canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = reject;
-        img.src = e.target.result;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
+  // 4-Corner Editor state
+  const cropModal = document.getElementById('cropModal');
+  const cropStage = document.getElementById('cropStage');
+  const editorCanvas = document.getElementById('editorCanvas');
+  const eCtx = editorCanvas.getContext('2d');
+  const rangeBrightness = document.getElementById('rangeBrightness');
+  const rangeContrast = document.getElementById('rangeContrast');
+  const valBrightness = document.getElementById('valBrightness');
+  const valContrast = document.getElementById('valContrast');
+
+  let activeImg = new Image();
+  let sourceCanvas = document.createElement('canvas'); // Holds rotated full-res image
+  let corners = []; // [{x, y}] in sourceCanvas coordinates: TL, TR, BR, BL
+  let draggingIdx = -1;
+  let isMagicScan = false;
+  let dispScale = 1;
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(2) + ' MB';
   }
 
-  function fileToBase64(file) {
+  function fileToDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -209,62 +289,504 @@
   }
 
   const custFile = document.getElementById('custFile');
-  const custFileList = document.getElementById('custFileList');
-  custFile.addEventListener('change', () => {
-    const file = custFile.files[0];
-    custFileList.textContent = file ? `সিলেক্ট করা ফাইল: ${file.name}` : '';
+  const filePreviewList = document.getElementById('filePreviewList');
+
+  custFile.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+
+    const newImagesToCrop = [];
+    for (const file of files) {
+      const dataUrl = await fileToDataUrl(file);
+      const id = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      const item = {
+        id,
+        fileName: file.name,
+        fileType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+        originalDataUrl: dataUrl,
+        processedDataUrl: dataUrl,
+        sizeBytes: file.size
+      };
+      selectedFiles.push(item);
+      if (item.fileType.startsWith('image/')) {
+        newImagesToCrop.push(id);
+      }
+    }
+    custFile.value = '';
+    renderFileList();
+
+    if (newImagesToCrop.length > 0) {
+      cropQueue = [...cropQueue, ...newImagesToCrop];
+      processNextCropInQueue();
+    }
   });
 
+  function renderFileList() {
+    if (!selectedFiles.length) {
+      filePreviewList.innerHTML = '';
+      return;
+    }
+    filePreviewList.innerHTML = selectedFiles.map((f, idx) => {
+      const isImg = f.fileType.startsWith('image/');
+      return `
+        <div class="file-item">
+          ${isImg
+            ? `<img src="${f.processedDataUrl}" class="file-thumb" alt="thumb">`
+            : `<div class="file-thumb">📄</div>`
+          }
+          <div class="file-info">
+            <div class="file-name">${idx + 1}. ${f.fileName}</div>
+            <div class="file-meta">${isImg ? 'ছবি (প্রিন্টের জন্য প্রস্তুত)' : 'PDF ফাইল'} • ${formatBytes(f.sizeBytes)}</div>
+          </div>
+          <div class="file-actions">
+            ${isImg ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.editFile('${f.id}')">📐 এডিট</button>` : ''}
+            <button type="button" class="btn btn-danger btn-sm" onclick="window.removeFile('${f.id}')">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.editFile = function(id) {
+    cropQueue = [id];
+    processNextCropInQueue();
+  };
+
+  window.removeFile = function(id) {
+    selectedFiles = selectedFiles.filter(f => f.id !== id);
+    renderFileList();
+  };
+
+  function processNextCropInQueue() {
+    if (!cropQueue.length) {
+      cropModal.classList.add('hidden');
+      currentEditingId = null;
+      return;
+    }
+    const nextId = cropQueue.shift();
+    const item = selectedFiles.find(f => f.id === nextId);
+    if (!item) {
+      processNextCropInQueue();
+      return;
+    }
+    currentEditingId = nextId;
+    document.getElementById('cropCounter').textContent = cropQueue.length > 0 ? `আরও ${cropQueue.length}টি বাকি` : '';
+
+    rangeBrightness.value = 100;
+    rangeContrast.value = 100;
+    isMagicScan = false;
+    valBrightness.textContent = '100%';
+    valContrast.textContent = '100%';
+
+    activeImg = new Image();
+    activeImg.onload = () => {
+      // Scale down huge camera photos slightly for fast browser perspective warping
+      const maxDim = 1400;
+      let w = activeImg.naturalWidth;
+      let h = activeImg.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+      sourceCanvas.width = w;
+      sourceCanvas.height = h;
+      const sCtx = sourceCanvas.getContext('2d');
+      sCtx.drawImage(activeImg, 0, 0, w, h);
+
+      cropModal.classList.remove('hidden');
+      resetDefaultCorners();
+      fitAndDrawEditor();
+    };
+    activeImg.src = item.originalDataUrl;
+  }
+
+  function resetDefaultCorners() {
+    const w = sourceCanvas.width;
+    const h = sourceCanvas.height;
+    const padX = Math.round(w * 0.08);
+    const padY = Math.round(h * 0.08);
+    corners = [
+      { x: padX, y: padY },         // Top-Left
+      { x: w - padX, y: padY },     // Top-Right
+      { x: w - padX, y: h - padY }, // Bottom-Right
+      { x: padX, y: h - padY }      // Bottom-Left
+    ];
+  }
+
+  function fitAndDrawEditor() {
+    const stageW = cropStage.clientWidth || 560;
+    const stageH = cropStage.clientHeight || 380;
+    const sw = sourceCanvas.width;
+    const sh = sourceCanvas.height;
+
+    dispScale = Math.min((stageW - 24) / sw, (stageH - 24) / sh);
+    editorCanvas.width = Math.round(sw * dispScale);
+    editorCanvas.height = Math.round(sh * dispScale);
+    drawEditor();
+  }
+
+  function drawEditor() {
+    const cw = editorCanvas.width;
+    const ch = editorCanvas.height;
+    eCtx.clearRect(0, 0, cw, ch);
+
+    // Draw image with live brightness/contrast/scan preview
+    const b = rangeBrightness.value;
+    const c = rangeContrast.value;
+    eCtx.save();
+    eCtx.filter = `brightness(${b}%) contrast(${c}%) ${isMagicScan ? 'grayscale(100%)' : ''}`;
+    eCtx.drawImage(sourceCanvas, 0, 0, cw, ch);
+    eCtx.restore();
+
+    // Darken outside the 4-corner polygon
+    const pts = corners.map(p => ({ x: p.x * dispScale, y: p.y * dispScale }));
+    eCtx.save();
+    eCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    eCtx.beginPath();
+    eCtx.rect(0, 0, cw, ch);
+    eCtx.moveTo(pts[0].x, pts[0].y);
+    eCtx.lineTo(pts[1].x, pts[1].y);
+    eCtx.lineTo(pts[2].x, pts[2].y);
+    eCtx.lineTo(pts[3].x, pts[3].y);
+    eCtx.closePath();
+    eCtx.fill('evenodd');
+    eCtx.restore();
+
+    // Draw polygon border
+    eCtx.save();
+    eCtx.strokeStyle = '#38bdf8';
+    eCtx.lineWidth = 3;
+    eCtx.beginPath();
+    eCtx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < 4; i++) eCtx.lineTo(pts[i].x, pts[i].y);
+    eCtx.closePath();
+    eCtx.stroke();
+
+    // Draw 4 draggable corner handles
+    for (let i = 0; i < 4; i++) {
+      eCtx.beginPath();
+      eCtx.arc(pts[i].x, pts[i].y, 13, 0, Math.PI * 2);
+      eCtx.fillStyle = '#0284c7';
+      eCtx.fill();
+      eCtx.lineWidth = 3;
+      eCtx.strokeStyle = '#ffffff';
+      eCtx.stroke();
+    }
+    eCtx.restore();
+  }
+
+  function getPointerPos(evt) {
+    const rect = editorCanvas.getBoundingClientRect();
+    const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+    const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+    return {
+      x: (clientX - rect.left) * (editorCanvas.width / rect.width),
+      y: (clientY - rect.top) * (editorCanvas.height / rect.height)
+    };
+  }
+
+  function onPointerDown(evt) {
+    const pos = getPointerPos(evt);
+    let bestIdx = -1;
+    let bestDist = 34; // Easy touch hit radius
+    for (let i = 0; i < 4; i++) {
+      const px = corners[i].x * dispScale;
+      const py = corners[i].y * dispScale;
+      const d = Math.hypot(pos.x - px, pos.y - py);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx !== -1) {
+      draggingIdx = bestIdx;
+      evt.preventDefault();
+    }
+  }
+
+  function onPointerMove(evt) {
+    if (draggingIdx === -1) return;
+    evt.preventDefault();
+    const pos = getPointerPos(evt);
+    const sx = Math.max(0, Math.min(sourceCanvas.width, pos.x / dispScale));
+    const sy = Math.max(0, Math.min(sourceCanvas.height, pos.y / dispScale));
+    corners[draggingIdx] = { x: sx, y: sy };
+    drawEditor();
+  }
+
+  function onPointerUp() {
+    draggingIdx = -1;
+  }
+
+  editorCanvas.addEventListener('mousedown', onPointerDown);
+  window.addEventListener('mousemove', onPointerMove);
+  window.addEventListener('mouseup', onPointerUp);
+
+  editorCanvas.addEventListener('touchstart', onPointerDown, { passive: false });
+  window.addEventListener('touchmove', onPointerMove, { passive: false });
+  window.addEventListener('touchend', onPointerUp);
+
+  rangeBrightness.addEventListener('input', () => {
+    valBrightness.textContent = rangeBrightness.value + '%';
+    drawEditor();
+  });
+  rangeContrast.addEventListener('input', () => {
+    valContrast.textContent = rangeContrast.value + '%';
+    drawEditor();
+  });
+
+  document.getElementById('btnMagicScan').onclick = () => {
+    isMagicScan = true;
+    rangeBrightness.value = 122;
+    rangeContrast.value = 165;
+    valBrightness.textContent = '122%';
+    valContrast.textContent = '165%';
+    drawEditor();
+  };
+
+  document.getElementById('btnResetCorners').onclick = () => {
+    isMagicScan = false;
+    rangeBrightness.value = 100;
+    rangeContrast.value = 100;
+    valBrightness.textContent = '100%';
+    valContrast.textContent = '100%';
+    resetDefaultCorners();
+    drawEditor();
+  };
+
+  document.getElementById('btnRotate90').onclick = () => {
+    const tmp = document.createElement('canvas');
+    tmp.width = sourceCanvas.height;
+    tmp.height = sourceCanvas.width;
+    const tCtx = tmp.getContext('2d');
+    tCtx.translate(tmp.width / 2, tmp.height / 2);
+    tCtx.rotate(Math.PI / 2);
+    tCtx.drawImage(sourceCanvas, -sourceCanvas.width / 2, -sourceCanvas.height / 2);
+    sourceCanvas.width = tmp.width;
+    sourceCanvas.height = tmp.height;
+    sourceCanvas.getContext('2d').drawImage(tmp, 0, 0);
+    resetDefaultCorners();
+    fitAndDrawEditor();
+  };
+
+  document.getElementById('btnCancelCrop').onclick = () => {
+    processNextCropInQueue();
+  };
+
+  // Solve 3x3 Homography matrix mapping destination rectangle -> source 4 corners
+  function computeHomography(srcPts, dstPts) {
+    const A = [];
+    const b = [];
+    for (let i = 0; i < 4; i++) {
+      const sx = srcPts[i].x, sy = srcPts[i].y;
+      const dx = dstPts[i].x, dy = dstPts[i].y;
+      A.push([dx, dy, 1, 0, 0, 0, -dx * sx, -dy * sx]);
+      b.push(sx);
+      A.push([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy]);
+      b.push(sy);
+    }
+    // Gaussian elimination
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      let maxRow = i;
+      for (let k = i + 1; k < n; k++) {
+        if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+      }
+      [A[i], A[maxRow]] = [A[maxRow], A[i]];
+      [b[i], b[maxRow]] = [b[maxRow], b[i]];
+      for (let k = i + 1; k < n; k++) {
+        const factor = A[k][i] / A[i][i];
+        b[k] -= factor * b[i];
+        for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+      }
+    }
+    const h = new Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      let sum = b[i];
+      for (let j = i + 1; j < n; j++) sum -= A[i][j] * h[j];
+      h[i] = sum / A[i][i];
+    }
+    h.push(1);
+    return h;
+  }
+
+  document.getElementById('btnSaveCrop').onclick = () => {
+    if (!currentEditingId) return;
+
+    const btnSave = document.getElementById('btnSaveCrop');
+    btnSave.disabled = true;
+    btnSave.textContent = '⏳ সোজা করা হচ্ছে...';
+
+    setTimeout(() => {
+      try {
+        const [tl, tr, br, bl] = corners;
+        const wTop = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+        const wBot = Math.hypot(br.x - bl.x, br.y - bl.y);
+        const hLeft = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+        const hRight = Math.hypot(br.x - tr.x, br.y - tr.y);
+
+        const outW = Math.max(100, Math.min(1400, Math.round(Math.max(wTop, wBot))));
+        const outH = Math.max(100, Math.min(1800, Math.round(Math.max(hLeft, hRight))));
+
+        const dstPts = [
+          { x: 0, y: 0 },
+          { x: outW - 1, y: 0 },
+          { x: outW - 1, y: outH - 1 },
+          { x: 0, y: outH - 1 }
+        ];
+
+        const H = computeHomography(corners, dstPts);
+
+        const sw = sourceCanvas.width;
+        const sh = sourceCanvas.height;
+        const srcData = sourceCanvas.getContext('2d').getImageData(0, 0, sw, sh).data;
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const outCtx = outCanvas.getContext('2d');
+        const outImgData = outCtx.createImageData(outW, outH);
+        const dstData = outImgData.data;
+
+        for (let y = 0; y < outH; y++) {
+          for (let x = 0; x < outW; x++) {
+            const denom = H[6] * x + H[7] * y + 1;
+            const sx = (H[0] * x + H[1] * y + H[2]) / denom;
+            const sy = (H[3] * x + H[4] * y + H[5]) / denom;
+
+            const ix = Math.floor(sx);
+            const iy = Math.floor(sy);
+            const dstIdx = (y * outW + x) * 4;
+
+            if (ix >= 0 && ix < sw - 1 && iy >= 0 && iy < sh - 1) {
+              const srcIdx = (iy * sw + ix) * 4;
+              dstData[dstIdx] = srcData[srcIdx];
+              dstData[dstIdx + 1] = srcData[srcIdx + 1];
+              dstData[dstIdx + 2] = srcData[srcIdx + 2];
+              dstData[dstIdx + 3] = 255;
+            } else {
+              dstData[dstIdx] = 255;
+              dstData[dstIdx + 1] = 255;
+              dstData[dstIdx + 2] = 255;
+              dstData[dstIdx + 3] = 255;
+            }
+          }
+        }
+        outCtx.putImageData(outImgData, 0, 0);
+
+        // Apply Brightness, Contrast & Magic Scan
+        const finalCanvas = document.createElement('canvas');
+        finalCanvas.width = outW;
+        finalCanvas.height = outH;
+        const fCtx = finalCanvas.getContext('2d');
+        fCtx.fillStyle = '#ffffff';
+        fCtx.fillRect(0, 0, outW, outH);
+        fCtx.filter = `brightness(${rangeBrightness.value}%) contrast(${rangeContrast.value}%) ${isMagicScan ? 'grayscale(100%)' : ''}`;
+        fCtx.drawImage(outCanvas, 0, 0);
+
+        const finalDataUrl = finalCanvas.toDataURL('image/jpeg', 0.82);
+        const item = selectedFiles.find(f => f.id === currentEditingId);
+        if (item) {
+          item.processedDataUrl = finalDataUrl;
+          item.fileType = 'image/jpeg';
+          item.sizeBytes = Math.round((finalDataUrl.length * 3) / 4);
+        }
+
+        renderFileList();
+        processNextCropInQueue();
+      } finally {
+        btnSave.disabled = false;
+        btnSave.textContent = '✅ সোজা ও সেভ করুন';
+      }
+    }, 30);
+  };
+
+  async function saveChunkedFile(jobId, fileIndex, fileObj, progressCallback) {
+    const CHUNK_SIZE = 500000;
+    const dataUrl = fileObj.processedDataUrl;
+    const totalChunks = Math.ceil(dataUrl.length / CHUNK_SIZE);
+
+    if (totalChunks === 1) {
+      return {
+        fileName: fileObj.fileName,
+        fileType: fileObj.fileType,
+        isChunked: false,
+        fileData: dataUrl,
+        chunkCount: 1
+      };
+    }
+
+    for (let i = 0; i < totalChunks; i++) {
+      const chunkStr = dataUrl.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+      const chunkRef = doc(db, "print_jobs", jobId, "file_chunks", `f${fileIndex}_c${i}`);
+      await setDoc(chunkRef, { fileIndex, chunkIndex: i, data: chunkStr });
+      if (progressCallback) progressCallback(i + 1, totalChunks);
+    }
+
+    return {
+      fileName: fileObj.fileName,
+      fileType: fileObj.fileType,
+      isChunked: true,
+      fileData: "",
+      chunkCount: totalChunks
+    };
+  }
+
   const btnSubmit = document.getElementById('btnSubmitPrint');
+  const uploadProgress = document.getElementById('uploadProgress');
+  const custMsg = document.getElementById('custMsg');
+
   btnSubmit.addEventListener('click', async () => {
-    const file = custFile.files[0];
-    if (!file) {
-      alert('দয়া করে একটি ডকুমেন্ট বা ছবি আপলোড করুন।');
+    if (!selectedFiles.length) {
+      alert('দয়া করে অন্তত একটি ডকুমেন্ট বা ছবি আপলোড করুন।');
       return;
     }
 
     btnSubmit.disabled = true;
     btnSubmit.textContent = '⏳ পাঠানো হচ্ছে... অপেক্ষা করুন';
+    custMsg.textContent = '';
 
     try {
-      let dataUrl = '';
-      if (file.type.startsWith('image/')) {
-        dataUrl = await compressImage(file);
-      } else {
-        if (file.size > 680 * 1024) {
-          alert('ফ্রি সার্ভারে PDF ফাইলের সাইজ 650 KB-এর নিচে হতে হবে। দয়া করে ছবি তুলে আপলোড করুন অথবা ছোট PDF দিন।');
-          btnSubmit.disabled = false;
-          btnSubmit.textContent = '🚀 Print-এ পাঠান (Send to Shop)';
-          return;
-        }
-        dataUrl = await fileToBase64(file);
+      const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const filesMeta = [];
+
+      for (let i = 0; i < selectedFiles.length; i++) {
+        uploadProgress.textContent = `ফাইল আপলোড হচ্ছে (${i + 1}/${selectedFiles.length}): ${selectedFiles[i].fileName}...`;
+        const meta = await saveChunkedFile(jobId, i, selectedFiles[i], (done, total) => {
+          uploadProgress.textContent = `বড় ফাইল আপলোড হচ্ছে (${i + 1}/${selectedFiles.length}) — অংশ ${done}/${total}...`;
+        });
+        filesMeta.push(meta);
       }
 
-      await addDoc(collection(db, "print_jobs"), {
+      const jobRef = doc(db, "print_jobs", jobId);
+      await setDoc(jobRef, {
         createdAt: Date.now(),
         time: new Date().toLocaleTimeString('bn-IN', { hour: '2-digit', minute: '2-digit' }),
         name: document.getElementById('custName').value.trim() || 'কাস্টমার',
         phone: document.getElementById('custPhone').value.trim() || '',
-        utr: document.getElementById('custUtr').value.trim() || '',
         sets: parseInt(document.getElementById('custSets').value, 10) || 1,
         copies: parseInt(document.getElementById('custCopies').value, 10) || 1,
         side: document.getElementById('custSide').value,
         color: document.getElementById('custColor').value,
         pages: document.getElementById('custPages').value.trim() || 'All',
-        fileName: file.name,
-        fileType: file.type,
-        fileData: dataUrl,
+        fileCount: filesMeta.length,
+        files: filesMeta,
+        fileName: filesMeta[0].fileName,
+        fileType: filesMeta[0].fileType,
+        fileData: filesMeta[0].isChunked ? '' : filesMeta[0].fileData,
         status: 'pending'
       });
 
-      document.getElementById('custMsg').textContent = '✅ সফলভাবে দোকানে পাঠানো হয়েছে! অনুগ্রহ করে কাউন্টারে যোগাযোগ করুন।';
-      custFile.value = '';
-      custFileList.textContent = '';
-      document.getElementById('custUtr').value = '';
-      setTimeout(() => { document.getElementById('custMsg').textContent = ''; }, 6000);
+      uploadProgress.textContent = '';
+      custMsg.textContent = '✅ সফলভাবে দোকানে পাঠানো হয়েছে! অনুগ্রহ করে কাউন্টারে যোগাযোগ করুন।';
+      selectedFiles = [];
+      renderFileList();
+      setTimeout(() => { custMsg.textContent = ''; }, 6000);
     } catch (err) {
       console.error(err);
-      alert('পাঠাতে সমস্যা হয়েছে! ফাইলটি অনেক বড় অথবা ইন্টারনেট সমস্যা।');
+      uploadProgress.textContent = '';
+      alert('পাঠাতে সমস্যা হয়েছে! ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
     } finally {
       btnSubmit.disabled = false;
       btnSubmit.textContent = '🚀 Print-এ পাঠান (Send to Shop)';
