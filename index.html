@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>CHANDRA ENTERPRISES - Document Print Upload</title>
+  <!-- PDF.js for reading multi-page PDFs inside Micro-Xerox -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --primary: #0f4c81;
@@ -12,6 +14,7 @@
       --edge-dot: #10b981;
       --success: #15803d;
       --danger: #b91c1c;
+      --purple: #7c3aed;
       --bg: #f1f5f9;
       --card: #ffffff;
       --text: #1e293b;
@@ -19,7 +22,11 @@
       --border: #cbd5e1;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 30px; }
+    body {
+      background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 30px;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    }
+    input, select, textarea { -webkit-user-select: text; user-select: text; }
 
     .topbar {
       background: var(--primary); color: #fff; padding: 14px 16px;
@@ -64,7 +71,7 @@
     .file-thumb {
       width: 58px; height: 58px; object-fit: cover; border-radius: 6px;
       border: 1px solid var(--border); background: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
-      flex-shrink: 0;
+      flex-shrink: 0; pointer-events: none;
     }
     .file-info { flex: 1; min-width: 0; }
     .file-name { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -72,7 +79,7 @@
     .file-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
     .action-bar {
-      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
     }
 
     .btn {
@@ -82,6 +89,7 @@
     .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-accent { background: var(--accent); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
     .btn-success:hover { background: #166534; }
     .btn-danger { background: var(--danger); color: #fff; }
@@ -127,7 +135,22 @@
     }
     #idCardCanvas {
       background: #ffffff; box-shadow: 0 4px 16px rgba(0,0,0,0.25);
-      border-radius: 2px;
+      border-radius: 2px; pointer-events: none;
+    }
+    .micro-stage {
+      background: #cbd5e1; width: 100%; height: 380px;
+      overflow-y: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .micro-sheet-wrap {
+      display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%;
+    }
+    .micro-sheet-label {
+      font-size: 0.75rem; font-weight: 700; color: #334155; background: #e2e8f0;
+      padding: 2px 10px; border-radius: 99px;
+    }
+    .micro-stage canvas {
+      background: #ffffff; box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+      border-radius: 2px; max-width: 100%; height: auto; pointer-events: none;
     }
     .crop-controls {
       padding: 10px 14px; background: #f8fafc; border-top: 1px solid var(--border);
@@ -147,7 +170,7 @@
     }
   </style>
 </head>
-<body>
+<body oncontextmenu="return false;">
 
 <div class="topbar">
   <h1>CHANDRA ENTERPRISES</h1>
@@ -170,10 +193,13 @@
 
     <div id="filePreviewList" class="file-preview-list"></div>
 
-    <!-- ID Card A4 Action Button (appears when >= 2 images are uploaded) -->
-    <div class="action-bar hidden" id="idCardActionBar">
-      <button type="button" class="btn btn-accent btn-block" id="btnOpenIdCardModal">
+    <!-- Action Buttons -->
+    <div class="action-bar hidden" id="multiImgActionBar">
+      <button type="button" class="btn btn-accent btn-block hidden" id="btnOpenIdCardModal">
         🪪 আইডি কার্ড (A4 পেজে সামনের ও পেছনের পিঠ সাজান)
+      </button>
+      <button type="button" class="btn btn-purple btn-block hidden" id="btnOpenMicroModal">
+        📑 Micro-Xerox (সব ছবি ও PDF পাতা এক শিটে সাজান)
       </button>
     </div>
 
@@ -302,9 +328,60 @@
   </div>
 </div>
 
+<!-- Micro-Xerox Multi-Page Grid Layout Modal (Images + All PDF Pages) -->
+<div class="modal-overlay hidden" id="microModal">
+  <div class="modal-content">
+    <div class="modal-header" style="background: var(--purple);">
+      <h3>📑 Micro-Xerox (লাইভ প্রিভিউ)</h3>
+      <span id="microSummaryBadge" style="font-size:0.78rem; background:rgba(255,255,255,0.2); padding:3px 8px; border-radius:99px;">0 পাতা</span>
+    </div>
+    <div class="hint-bar">
+      নিচে স্ক্রল করে সব শিটের প্রিভিউ দেখুন এবং <strong>OK (প্রিন্ট লিস্টে যোগ)</strong> বাটনে ক্লিক করুন।
+    </div>
+    <div class="micro-stage" id="microStage">
+      <p style="color:#475569; font-weight:600; padding:20px;">প্রিভিউ তৈরি হচ্ছে...</p>
+    </div>
+    <div class="crop-controls">
+      <div class="quick-tools">
+        <button type="button" class="btn btn-outline btn-sm" data-grid="2">২ পেজ (1×2)</button>
+        <button type="button" class="btn btn-outline btn-sm active" data-grid="4">৪ পেজ (2×2)</button>
+        <button type="button" class="btn btn-outline btn-sm" data-grid="6">৬ পেজ (2×3)</button>
+        <button type="button" class="btn btn-outline btn-sm" data-grid="8">৮ পেজ (2×4)</button>
+      </div>
+      <div class="quick-tools" style="margin-bottom:0;">
+        <button type="button" class="btn btn-outline btn-sm active" id="btnMicroPortrait">📄 লম্বা (Portrait)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnMicroLandscape">📃 আড়াআড়ি (Landscape)</button>
+        <button type="button" class="btn btn-outline btn-sm active" id="btnMicroBorder">🔲 বর্ডার: ON</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="btnCancelMicro">বাদ দিন</button>
+      <button type="button" class="btn btn-success" id="btnSaveMicro">✅ OK ও প্রিন্ট লিস্টে যোগ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Block common View Source / Save / Inspect shortcuts
+  document.addEventListener('keydown', function(e) {
+    if (
+      e.key === 'F12' ||
+      (e.ctrlKey && e.shiftKey && ['I', 'J', 'C', 'i', 'j', 'c'].includes(e.key)) ||
+      (e.ctrlKey && ['u', 'U', 's', 'S'].includes(e.key))
+    ) {
+      e.preventDefault();
+      return false;
+    }
+  });
+</script>
+
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
 
   const firebaseConfig = {
     apiKey: "AIzaSyDFI_TwLpxZ2k6bQ8GlrLrGROfpc9mCDQc",
@@ -346,7 +423,9 @@
   const valBrightness = document.getElementById('valBrightness');
   const valContrast = document.getElementById('valContrast');
   const uploadBoxLabel = document.getElementById('uploadBoxLabel');
-  const idCardActionBar = document.getElementById('idCardActionBar');
+  const multiImgActionBar = document.getElementById('multiImgActionBar');
+  const btnOpenIdCardModal = document.getElementById('btnOpenIdCardModal');
+  const btnOpenMicroModal = document.getElementById('btnOpenMicroModal');
 
   let activeImg = new Image();
   let sourceCanvas = document.createElement('canvas');
@@ -371,6 +450,10 @@
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
+  }
+
+  function isPdfFile(f) {
+    return (f.fileType && f.fileType.includes('pdf')) || (f.fileName && f.fileName.toLowerCase().endsWith('.pdf'));
   }
 
   const custFile = document.getElementById('custFile');
@@ -401,15 +484,25 @@
     if (!selectedFiles.length) {
       filePreviewList.innerHTML = '';
       uploadBoxLabel.textContent = 'এখানে ক্লিক করে এক বা একাধিক ছবি / PDF সিলেক্ট করুন';
-      idCardActionBar.classList.add('hidden');
+      multiImgActionBar.classList.add('hidden');
+      btnOpenIdCardModal.classList.add('hidden');
+      btnOpenMicroModal.classList.add('hidden');
       return;
     }
+
     const imgCount = selectedFiles.filter(f => f.fileType.startsWith('image/')).length;
-    if (imgCount >= 2) {
-      idCardActionBar.classList.remove('hidden');
+    const hasPdf = selectedFiles.some(isPdfFile);
+
+    const showIdCard = imgCount >= 2;
+    const showMicro = hasPdf || imgCount >= 2;
+
+    if (showIdCard || showMicro) {
+      multiImgActionBar.classList.remove('hidden');
     } else {
-      idCardActionBar.classList.add('hidden');
+      multiImgActionBar.classList.add('hidden');
     }
+    btnOpenIdCardModal.classList.toggle('hidden', !showIdCard);
+    btnOpenMicroModal.classList.toggle('hidden', !showMicro);
 
     uploadBoxLabel.textContent = `➕ আরও ছবি / PDF যোগ করুন (${selectedFiles.length}টি সিলেক্ট করা আছে)`;
     filePreviewList.innerHTML = selectedFiles.map((f, idx) => {
@@ -417,7 +510,7 @@
       return `
         <div class="file-item">
           ${isImg
-            ? `<img src="${f.processedDataUrl}" class="file-thumb" alt="thumb">`
+            ? `<img src="${f.processedDataUrl}" class="file-thumb" alt="thumb" draggable="false">`
             : `<div class="file-thumb">📄</div>`
           }
           <div class="file-info">
@@ -900,6 +993,15 @@
     }, 30);
   };
 
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+
   // ================= ID CARD A4 LAYOUT BUILDER =================
   const idCardModal = document.getElementById('idCardModal');
   const idCardCanvas = document.getElementById('idCardCanvas');
@@ -919,15 +1021,6 @@
   let idBackImg = null;
   let idImgFilesRef = [];
 
-  function loadImage(src) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = src;
-    });
-  }
-
   function updateCardOrientBtn() {
     if (idCardOrient === 'portrait') {
       btnToggleCardOrient.textContent = '🔄 কার্ড: লম্বালম্বি';
@@ -936,7 +1029,7 @@
     }
   }
 
-  document.getElementById('btnOpenIdCardModal').onclick = async () => {
+  btnOpenIdCardModal.onclick = async () => {
     idImgFilesRef = selectedFiles.filter(f => f.fileType.startsWith('image/'));
     if (idImgFilesRef.length < 2) {
       alert('আইডি কার্ড A4 সাজানোর জন্য অন্তত ২টি ছবি (সামনে ও পেছনে) আপলোড করুন।');
@@ -1081,6 +1174,245 @@
 
     idCardModal.classList.add('hidden');
     renderFileList();
+  };
+
+  // ================= MICRO-XEROX MULTI-PAGE BUILDER (IMAGES + ALL PDF PAGES) =================
+  const microModal = document.getElementById('microModal');
+  const microStage = document.getElementById('microStage');
+  const microSummaryBadge = document.getElementById('microSummaryBadge');
+  const btnMicroPortrait = document.getElementById('btnMicroPortrait');
+  const btnMicroLandscape = document.getElementById('btnMicroLandscape');
+  const btnMicroBorder = document.getElementById('btnMicroBorder');
+  const gridBtns = document.querySelectorAll('[data-grid]');
+
+  let microGridCount = 4;       // 2 | 4 | 6 | 8
+  let microOrient = 'portrait'; // 'portrait' | 'landscape'
+  let microShowBorder = true;
+  let microAllPages = [];       // Array of Image/Canvas objects (images + every rendered PDF page)
+  let microSourceFileIds = [];
+
+  async function renderPdfPagesToImages(pdfDataUrl) {
+    const base64 = pdfDataUrl.includes(',') ? pdfDataUrl.split(',')[1] : pdfDataUrl;
+    const raw = atob(base64);
+    const uint8 = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) uint8[i] = raw.charCodeAt(i);
+
+    const pdfDoc = await window.pdfjsLib.getDocument({ data: uint8 }).promise;
+    const canvases = [];
+    for (let p = 1; p <= pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p);
+      const viewport = page.getViewport({ scale: 1.5 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      canvases.push(canvas);
+    }
+    return canvases;
+  }
+
+  btnOpenMicroModal.onclick = async () => {
+    if (!selectedFiles.length) return;
+
+    microModal.classList.remove('hidden');
+    microStage.innerHTML = '<p style="color:#334155; font-weight:600; padding:30px;">⏳ সব ছবি ও PDF-এর পাতাগুলো লোড হচ্ছে...</p>';
+    microSummaryBadge.textContent = 'লোড হচ্ছে...';
+
+    try {
+      microAllPages = [];
+      microSourceFileIds = selectedFiles.map(f => f.id);
+
+      for (const f of selectedFiles) {
+        if (isPdfFile(f) && window.pdfjsLib) {
+          const pdfPages = await renderPdfPagesToImages(f.originalDataUrl);
+          microAllPages.push(...pdfPages);
+        } else if (f.fileType.startsWith('image/')) {
+          const img = await loadImage(f.processedDataUrl);
+          microAllPages.push(img);
+        }
+      }
+
+      if (microAllPages.length < 2) {
+        alert('Micro-Xerox করার জন্য অন্তত ২টি পাতা বা ছবি প্রয়োজন।');
+        microModal.classList.add('hidden');
+        return;
+      }
+
+      if (microAllPages.length <= 2) microGridCount = 2;
+      else if (microAllPages.length <= 4) microGridCount = 4;
+      else if (microAllPages.length <= 6) microGridCount = 6;
+      else microGridCount = 4;
+
+      gridBtns.forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.grid, 10) === microGridCount);
+      });
+
+      drawMicroPreviewAllSheets();
+    } catch (err) {
+      console.error(err);
+      alert('PDF পাতা লোড করতে সমস্যা হয়েছে!');
+      microModal.classList.add('hidden');
+    }
+  };
+
+  gridBtns.forEach(btn => {
+    btn.onclick = () => {
+      microGridCount = parseInt(btn.dataset.grid, 10);
+      gridBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      drawMicroPreviewAllSheets();
+    };
+  });
+
+  btnMicroPortrait.onclick = () => {
+    microOrient = 'portrait';
+    btnMicroPortrait.classList.add('active');
+    btnMicroLandscape.classList.remove('active');
+    drawMicroPreviewAllSheets();
+  };
+
+  btnMicroLandscape.onclick = () => {
+    microOrient = 'landscape';
+    btnMicroLandscape.classList.add('active');
+    btnMicroPortrait.classList.remove('active');
+    drawMicroPreviewAllSheets();
+  };
+
+  btnMicroBorder.onclick = () => {
+    microShowBorder = !microShowBorder;
+    btnMicroBorder.classList.toggle('active', microShowBorder);
+    btnMicroBorder.textContent = microShowBorder ? '🔲 বর্ডার: ON' : '🔲 বর্ডার: OFF';
+    drawMicroPreviewAllSheets();
+  };
+
+  function getGridDims(count, orient) {
+    if (orient === 'portrait') {
+      if (count === 2) return { cols: 1, rows: 2 };
+      if (count === 4) return { cols: 2, rows: 2 };
+      if (count === 6) return { cols: 2, rows: 3 };
+      return { cols: 2, rows: 4 };
+    } else {
+      if (count === 2) return { cols: 2, rows: 1 };
+      if (count === 4) return { cols: 2, rows: 2 };
+      if (count === 6) return { cols: 3, rows: 2 };
+      return { cols: 4, rows: 2 };
+    }
+  }
+
+  function renderSingleMicroSheet(targetCanvas, pagesSlice, baseW, baseH) {
+    const W = microOrient === 'portrait' ? baseW : baseH;
+    const H = microOrient === 'portrait' ? baseH : baseW;
+    targetCanvas.width = W;
+    targetCanvas.height = H;
+
+    const ctx = targetCanvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    const { cols, rows } = getGridDims(microGridCount, microOrient);
+    const pad = Math.round(W * 0.03);
+    const gap = Math.round(W * 0.02);
+
+    const cellW = (W - pad * 2 - gap * (cols - 1)) / cols;
+    const cellH = (H - pad * 2 - gap * (rows - 1)) / rows;
+
+    for (let i = 0; i < pagesSlice.length; i++) {
+      const srcObj = pagesSlice[i];
+      const srcW = srcObj.naturalWidth || srcObj.width;
+      const srcH = srcObj.naturalHeight || srcObj.height;
+
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const x = pad + c * (cellW + gap);
+      const y = pad + r * (cellH + gap);
+
+      const imgRatio = srcW / srcH;
+      const cellRatio = cellW / cellH;
+      let dw = cellW, dh = cellH, dx = x, dy = y;
+      if (imgRatio > cellRatio) {
+        dh = cellW / imgRatio;
+        dy = y + (cellH - dh) / 2;
+      } else {
+        dw = cellH * imgRatio;
+        dx = x + (cellW - dw) / 2;
+      }
+      ctx.drawImage(srcObj, dx, dy, dw, dh);
+
+      if (microShowBorder) {
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = Math.max(1, Math.round(W / 600));
+        ctx.strokeRect(x, y, cellW, cellH);
+      }
+    }
+  }
+
+  function drawMicroPreviewAllSheets() {
+    microStage.innerHTML = '';
+    const totalSheets = Math.ceil(microAllPages.length / microGridCount);
+    microSummaryBadge.textContent = `${microAllPages.length} পাতা → ${totalSheets}টি শিট`;
+
+    for (let s = 0; s < totalSheets; s++) {
+      const slice = microAllPages.slice(s * microGridCount, (s + 1) * microGridCount);
+      const wrap = document.createElement('div');
+      wrap.className = 'micro-sheet-wrap';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'micro-sheet-label';
+      lbl.textContent = `শিট ${s + 1} / ${totalSheets} (${slice.length}টি পাতা)`;
+
+      const c = document.createElement('canvas');
+      renderSingleMicroSheet(c, slice, 380, 537);
+
+      wrap.appendChild(lbl);
+      wrap.appendChild(c);
+      microStage.appendChild(wrap);
+    }
+  }
+
+  document.getElementById('btnCancelMicro').onclick = () => {
+    microModal.classList.add('hidden');
+  };
+
+  document.getElementById('btnSaveMicro').onclick = () => {
+    const btnSaveMicro = document.getElementById('btnSaveMicro');
+    btnSaveMicro.disabled = true;
+    btnSaveMicro.textContent = '⏳ শিট তৈরি হচ্ছে...';
+
+    setTimeout(() => {
+      try {
+        const totalSheets = Math.ceil(microAllPages.length / microGridCount);
+        const newSheetFiles = [];
+
+        for (let s = 0; s < totalSheets; s++) {
+          const slice = microAllPages.slice(s * microGridCount, (s + 1) * microGridCount);
+          const outCanvas = document.createElement('canvas');
+          renderSingleMicroSheet(outCanvas, slice, 1240, 1754);
+          const dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
+
+          newSheetFiles.push({
+            id: `micro_${Date.now()}_${s}`,
+            fileName: `MICRO_XEROX_${microGridCount}IN1_SHEET_${s + 1}.jpg`,
+            fileType: 'image/jpeg',
+            originalDataUrl: dataUrl,
+            processedDataUrl: dataUrl,
+            sizeBytes: Math.round((dataUrl.length * 3) / 4)
+          });
+        }
+
+        const mergedSet = new Set(microSourceFileIds);
+        selectedFiles = selectedFiles.filter(f => !mergedSet.has(f.id));
+        selectedFiles.unshift(...newSheetFiles);
+
+        microModal.classList.add('hidden');
+        renderFileList();
+      } finally {
+        btnSaveMicro.disabled = false;
+        btnSaveMicro.textContent = '✅ OK ও প্রিন্ট লিস্টে যোগ';
+      }
+    }, 30);
   };
 
   // ================= FIREBASE UPLOAD =================
