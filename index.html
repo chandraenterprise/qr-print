@@ -41,10 +41,12 @@
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
     label { font-size: 0.86rem; font-weight: 600; color: var(--text); }
+    .req { color: var(--danger); font-weight: 700; }
     input[type="text"], input[type="tel"], input[type="number"], select {
       padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.95rem; outline: none;
     }
     input:focus, select:focus { border-color: var(--accent); }
+    .error-msg { color: var(--danger); font-size: 0.8rem; font-weight: 600; display: none; margin-top: 2px; }
 
     .upload-box {
       border: 2px dashed var(--accent); background: #f0f9ff; border-radius: 10px;
@@ -177,12 +179,14 @@
 
     <div class="grid-2">
       <div class="form-group">
-        <label>আপনার নাম</label>
-        <input type="text" id="custName" placeholder="যেমন: অমিত রায়">
+        <label>আপনার নাম <span class="req">*</span></label>
+        <input type="text" id="custName" placeholder="যেমন: অমিত রায়" required>
+        <div class="error-msg" id="nameError">⚠️ দয়া করে আপনার নাম লিখুন।</div>
       </div>
       <div class="form-group">
-        <label>মোবাইল নম্বর (ঐচ্ছিক)</label>
-        <input type="tel" id="custPhone" placeholder="যেমন: 9876543210">
+        <label>মোবাইল নম্বর (ঠিক ১০ ডিজিট) <span class="req">*</span></label>
+        <input type="tel" id="custPhone" placeholder="যেমন: 9876543210" maxlength="10" inputmode="numeric" required>
+        <div class="error-msg" id="phoneError">⚠️ দয়া করে সঠিক ১০ ডিজিটের মোবাইল নম্বর দিন।</div>
       </div>
     </div>
 
@@ -314,6 +318,21 @@
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
+
+  // Strict 10-digit numeric enforcement on mobile number input
+  const custNameInput = document.getElementById('custName');
+  const custPhoneInput = document.getElementById('custPhone');
+  const nameError = document.getElementById('nameError');
+  const phoneError = document.getElementById('phoneError');
+
+  custNameInput.addEventListener('input', () => {
+    if (custNameInput.value.trim()) nameError.style.display = 'none';
+  });
+
+  custPhoneInput.addEventListener('input', () => {
+    custPhoneInput.value = custPhoneInput.value.replace(/\D/g, '').slice(0, 10);
+    if (custPhoneInput.value.length === 10) phoneError.style.display = 'none';
+  });
 
   let selectedFiles = [];
   let currentEditingId = null;
@@ -456,10 +475,10 @@
     const w = sourceCanvas.width;
     const h = sourceCanvas.height;
     corners = [
-      { x: 0, y: 0 },     // 0: TL
-      { x: w, y: 0 },     // 1: TR
-      { x: w, y: h },     // 2: BR
-      { x: 0, y: h }      // 3: BL
+      { x: 0, y: 0 },
+      { x: w, y: 0 },
+      { x: w, y: h },
+      { x: 0, y: h }
     ];
   }
 
@@ -881,7 +900,7 @@
     }, 30);
   };
 
-  // ================= ID CARD A4 LAYOUT BUILDER (AUTO PORTRAIT / LANDSCAPE) =================
+  // ================= ID CARD A4 LAYOUT BUILDER =================
   const idCardModal = document.getElementById('idCardModal');
   const idCardCanvas = document.getElementById('idCardCanvas');
   const rangeIdScale = document.getElementById('rangeIdScale');
@@ -893,8 +912,8 @@
   const btnPresetPVC = document.getElementById('btnPresetPVC');
   const btnPresetBig = document.getElementById('btnPresetBig');
 
-  let idLayout = 'vertical';       // 'vertical' (উপর-নিচে) | 'horizontal' (পাশাপাশি)
-  let idCardOrient = 'landscape';  // 'landscape' (85.6:54) | 'portrait' (54:85.6)
+  let idLayout = 'vertical';
+  let idCardOrient = 'landscape';
   let idPreset = 'pvc';
   let idFrontImg = null;
   let idBackImg = null;
@@ -926,10 +945,9 @@
     idFrontImg = await loadImage(idImgFilesRef[0].processedDataUrl);
     idBackImg = await loadImage(idImgFilesRef[1].processedDataUrl);
 
-    // Auto-detect whether the card is Portrait (tall, e.g., old voter card) or Landscape (wide)
     if (idFrontImg.naturalHeight > idFrontImg.naturalWidth) {
       idCardOrient = 'portrait';
-      idLayout = 'horizontal'; // Two tall cards look great side-by-side by default
+      idLayout = 'horizontal';
       btnLayoutHorizontal.classList.add('active');
       btnLayoutVertical.classList.remove('active');
     } else {
@@ -987,7 +1005,6 @@
     drawIdCardA4();
   });
 
-  // STRETCH TO FIT: Draws the image stretched edge-to-edge touching the exact border with zero whitespace
   function drawCardStretchToFit(ctx, img, x, y, boxW, boxH) {
     ctx.save();
     ctx.drawImage(img, x, y, boxW, boxH);
@@ -1103,6 +1120,30 @@
   const custMsg = document.getElementById('custMsg');
 
   btnSubmit.addEventListener('click', async () => {
+    const nameVal = custNameInput.value.trim();
+    const phoneVal = custPhoneInput.value.replace(/\D/g, '').trim();
+
+    let hasError = false;
+    if (!nameVal) {
+      nameError.style.display = 'block';
+      hasError = true;
+    } else {
+      nameError.style.display = 'none';
+    }
+
+    if (phoneVal.length !== 10) {
+      phoneError.style.display = 'block';
+      hasError = true;
+    } else {
+      phoneError.style.display = 'none';
+    }
+
+    if (hasError) {
+      if (!nameVal) custNameInput.focus();
+      else custPhoneInput.focus();
+      return;
+    }
+
     if (!selectedFiles.length) {
       alert('দয়া করে অন্তত একটি ডকুমেন্ট বা ছবি আপলোড করুন।');
       return;
@@ -1128,8 +1169,8 @@
       await setDoc(jobRef, {
         createdAt: Date.now(),
         time: new Date().toLocaleTimeString('bn-IN', { hour: '2-digit', minute: '2-digit' }),
-        name: document.getElementById('custName').value.trim() || 'কাস্টমার',
-        phone: document.getElementById('custPhone').value.trim() || '',
+        name: nameVal,
+        phone: phoneVal,
         sets: parseInt(document.getElementById('custSets').value, 10) || 1,
         copies: parseInt(document.getElementById('custCopies').value, 10) || 1,
         side: document.getElementById('custSide').value,
@@ -1147,6 +1188,8 @@
       custMsg.textContent = '✅ সফলভাবে দোকানে পাঠানো হয়েছে! অনুগ্রহ করে কাউন্টারে যোগাযোগ করুন।';
       selectedFiles = [];
       renderFileList();
+      custNameInput.value = '';
+      custPhoneInput.value = '';
       setTimeout(() => { custMsg.textContent = ''; }, 6000);
     } catch (err) {
       console.error(err);
