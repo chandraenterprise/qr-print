@@ -9,6 +9,7 @@
       --primary: #0f4c81;
       --primary-dark: #0a365c;
       --accent: #0284c7;
+      --edge-dot: #10b981;
       --success: #15803d;
       --danger: #b91c1c;
       --bg: #f1f5f9;
@@ -47,7 +48,7 @@
 
     .upload-box {
       border: 2px dashed var(--accent); background: #f0f9ff; border-radius: 10px;
-      padding: 22px 14px; text-align: center; cursor: pointer; margin-bottom: 14px; display: block;
+      padding: 20px 14px; text-align: center; cursor: pointer; margin-bottom: 14px; display: block;
     }
     .upload-box:hover { background: #e0f2fe; }
 
@@ -82,9 +83,9 @@
 
     .hidden { display: none !important; }
 
-    /* 4-Corner Perspective Modal */
+    /* 8-Point Perspective Modal */
     .modal-overlay {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); z-index: 1000;
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.92); z-index: 1000;
       display: flex; align-items: center; justify-content: center; padding: 8px;
     }
     .modal-content {
@@ -97,8 +98,11 @@
     }
     .modal-header h3 { font-size: 0.98rem; }
     .hint-bar {
-      background: #fef9c3; color: #854d0e; font-size: 0.78rem; padding: 6px 12px;
+      background: #fef9c3; color: #854d0e; font-size: 0.77rem; padding: 6px 10px;
       text-align: center; font-weight: 600; border-bottom: 1px solid #fde047;
+    }
+    .hint-dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px; vertical-align: middle;
     }
     .crop-stage {
       background: #0f172a; width: 100%; height: 390px;
@@ -142,8 +146,8 @@
 
     <label class="upload-box" for="custFile">
       <div style="font-size:2rem; margin-bottom:6px;">📤</div>
-      <strong>এখানে ক্লিক করে এক বা একাধিক ফাইল (JPG / PNG / PDF) সিলেক্ট করুন</strong>
-      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">ছবি সিলেক্ট করলে প্রথমে পুরো ছবিটাই সিলেক্ট হয়ে থাকবে। প্রয়োজনমতো ৪-কোণা টেনে ক্রপ ও সোজা করুন।</div>
+      <strong id="uploadBoxLabel">এখানে ক্লিক করে এক বা একাধিক ছবি / PDF সিলেক্ট করুন</strong>
+      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">সিলেক্ট করার পর সব ফাইল নিচে জমা হবে। যেটি ক্রপ করতে চান সেটির <strong>📐 ক্রপ / এডিট</strong> বাটনে ক্লিক করুন।</div>
     </label>
     <input type="file" id="custFile" accept="image/*,.pdf" multiple class="hidden">
 
@@ -199,14 +203,17 @@
   </div>
 </div>
 
-<!-- 4-Corner Perspective Crop Modal -->
+<!-- 8-Point Crop & Perspective Modal -->
 <div class="modal-overlay hidden" id="cropModal">
   <div class="modal-content">
     <div class="modal-header">
-      <h3>📐 ৪-কোণা সিলেক্ট করে সোজা করুন</h3>
+      <h3>📐 ৮-ডট ক্রপ ও সোজা করুন</h3>
       <span id="cropCounter" style="font-size:0.82rem; opacity:0.9;"></span>
     </div>
-    <div class="hint-bar">পুরো ছবি সিলেক্ট করা আছে। দরকার হলে ৪টি নীল গোল ডট টেনে ক্রপ করুন।</div>
+    <div class="hint-bar">
+      <span class="hint-dot" style="background:#0284c7;"></span>কোণার নীল ডট = বাঁকা সোজা করুন &nbsp;|&nbsp;
+      <span class="hint-dot" style="background:#10b981;"></span>মাঝের সবুজ ডট = সমানভাবে ধার কাটুন
+    </div>
     <div class="crop-stage" id="cropStage">
       <canvas id="editorCanvas"></canvas>
     </div>
@@ -253,7 +260,6 @@
   const db = getFirestore(app);
 
   let selectedFiles = [];
-  let cropQueue = [];
   let currentEditingId = null;
 
   const cropModal = document.getElementById('cropModal');
@@ -264,13 +270,17 @@
   const rangeContrast = document.getElementById('rangeContrast');
   const valBrightness = document.getElementById('valBrightness');
   const valContrast = document.getElementById('valContrast');
+  const uploadBoxLabel = document.getElementById('uploadBoxLabel');
 
   let activeImg = new Image();
   let sourceCanvas = document.createElement('canvas');
-  let corners = [];
-  let draggingIdx = -1;
+  let corners = []; // 0:TL, 1:TR, 2:BR, 3:BL
+  let draggingHandle = null; // { type: 'corner'|'edge', idx: 0..3 }
+  let dragStartPos = null;
+  let dragStartCorners = null;
   let isMagicScan = false;
   let dispScale = 1;
+  const PAD = 18;
 
   function formatBytes(bytes) {
     if (bytes < 1024) return bytes + ' B';
@@ -290,11 +300,11 @@
   const custFile = document.getElementById('custFile');
   const filePreviewList = document.getElementById('filePreviewList');
 
+  // Multiple files append cleanly WITHOUT forcing auto-popup so mobile users can keep adding files easily
   custFile.addEventListener('change', async (e) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
 
-    const newImagesToCrop = [];
     for (const file of files) {
       const dataUrl = await fileToDataUrl(file);
       const id = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
@@ -307,24 +317,18 @@
         sizeBytes: file.size
       };
       selectedFiles.push(item);
-      if (item.fileType.startsWith('image/')) {
-        newImagesToCrop.push(id);
-      }
     }
     custFile.value = '';
     renderFileList();
-
-    if (newImagesToCrop.length > 0) {
-      cropQueue = [...cropQueue, ...newImagesToCrop];
-      processNextCropInQueue();
-    }
   });
 
   function renderFileList() {
     if (!selectedFiles.length) {
       filePreviewList.innerHTML = '';
+      uploadBoxLabel.textContent = 'এখানে ক্লিক করে এক বা একাধিক ছবি / PDF সিলেক্ট করুন';
       return;
     }
+    uploadBoxLabel.textContent = `➕ আরও ছবি / PDF যোগ করুন (${selectedFiles.length}টি সিলেক্ট করা আছে)`;
     filePreviewList.innerHTML = selectedFiles.map((f, idx) => {
       const isImg = f.fileType.startsWith('image/');
       return `
@@ -338,7 +342,7 @@
             <div class="file-meta">${isImg ? 'ছবি (প্রিন্টের জন্য প্রস্তুত)' : 'PDF ফাইল'} • ${formatBytes(f.sizeBytes)}</div>
           </div>
           <div class="file-actions">
-            ${isImg ? `<button type="button" class="btn btn-outline btn-sm" onclick="window.editFile('${f.id}')">📐 এডিট</button>` : ''}
+            ${isImg ? `<button type="button" class="btn btn-primary btn-sm" onclick="window.editFile('${f.id}')">📐 ক্রপ / এডিট</button>` : ''}
             <button type="button" class="btn btn-danger btn-sm" onclick="window.removeFile('${f.id}')">✕</button>
           </div>
         </div>
@@ -347,29 +351,9 @@
   }
 
   window.editFile = function(id) {
-    cropQueue = [id];
-    processNextCropInQueue();
-  };
-
-  window.removeFile = function(id) {
-    selectedFiles = selectedFiles.filter(f => f.id !== id);
-    renderFileList();
-  };
-
-  function processNextCropInQueue() {
-    if (!cropQueue.length) {
-      cropModal.classList.add('hidden');
-      currentEditingId = null;
-      return;
-    }
-    const nextId = cropQueue.shift();
-    const item = selectedFiles.find(f => f.id === nextId);
-    if (!item) {
-      processNextCropInQueue();
-      return;
-    }
-    currentEditingId = nextId;
-    document.getElementById('cropCounter').textContent = cropQueue.length > 0 ? `আরও ${cropQueue.length}টি বাকি` : '';
+    const item = selectedFiles.find(f => f.id === id);
+    if (!item) return;
+    currentEditingId = id;
 
     rangeBrightness.value = 100;
     rangeContrast.value = 100;
@@ -397,17 +381,31 @@
       fitAndDrawEditor();
     };
     activeImg.src = item.originalDataUrl;
-  }
+  };
 
-  // Always auto-select FULL image by default (exact 4 corners)
+  window.removeFile = function(id) {
+    selectedFiles = selectedFiles.filter(f => f.id !== id);
+    renderFileList();
+  };
+
   function resetDefaultCorners() {
     const w = sourceCanvas.width;
     const h = sourceCanvas.height;
     corners = [
-      { x: 0, y: 0 },     // Top-Left
-      { x: w, y: 0 },     // Top-Right
-      { x: w, y: h },     // Bottom-Right
-      { x: 0, y: h }      // Bottom-Left
+      { x: 0, y: 0 },     // 0: Top-Left
+      { x: w, y: 0 },     // 1: Top-Right
+      { x: w, y: h },     // 2: Bottom-Right
+      { x: 0, y: h }      // 3: Bottom-Left
+    ];
+  }
+
+  function getEdgeMidpoints() {
+    // 0: Top, 1: Right, 2: Bottom, 3: Left
+    return [
+      { x: (corners[0].x + corners[1].x) / 2, y: (corners[0].y + corners[1].y) / 2 },
+      { x: (corners[1].x + corners[2].x) / 2, y: (corners[1].y + corners[2].y) / 2 },
+      { x: (corners[2].x + corners[3].x) / 2, y: (corners[2].y + corners[3].y) / 2 },
+      { x: (corners[3].x + corners[0].x) / 2, y: (corners[3].y + corners[0].y) / 2 }
     ];
   }
 
@@ -417,14 +415,11 @@
     const sw = sourceCanvas.width;
     const sh = sourceCanvas.height;
 
-    // Extra padding so the 4 corner dots sitting on exact edges are easy to grab
-    dispScale = Math.min((stageW - 44) / sw, (stageH - 44) / sh);
-    editorCanvas.width = Math.round(sw * dispScale) + 32;
-    editorCanvas.height = Math.round(sh * dispScale) + 32;
+    dispScale = Math.min((stageW - PAD * 2 - 12) / sw, (stageH - PAD * 2 - 12) / sh);
+    editorCanvas.width = Math.round(sw * dispScale) + PAD * 2;
+    editorCanvas.height = Math.round(sh * dispScale) + PAD * 2;
     drawEditor();
   }
-
-  const PAD = 16; // canvas visual margin so corner handles at (0,0)-(w,h) are never clipped
 
   function drawEditor() {
     const cw = editorCanvas.width;
@@ -442,6 +437,9 @@
     eCtx.restore();
 
     const pts = corners.map(p => ({ x: PAD + p.x * dispScale, y: PAD + p.y * dispScale }));
+    const mids = getEdgeMidpoints().map(p => ({ x: PAD + p.x * dispScale, y: PAD + p.y * dispScale }));
+
+    // Darken outside crop area
     eCtx.save();
     eCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     eCtx.beginPath();
@@ -454,6 +452,7 @@
     eCtx.fill('evenodd');
     eCtx.restore();
 
+    // Crop border
     eCtx.save();
     eCtx.strokeStyle = '#38bdf8';
     eCtx.lineWidth = 3;
@@ -463,9 +462,21 @@
     eCtx.closePath();
     eCtx.stroke();
 
+    // Draw 4 Edge Midpoint Handles (Green dots - move whole side straight)
     for (let i = 0; i < 4; i++) {
       eCtx.beginPath();
-      eCtx.arc(pts[i].x, pts[i].y, 13, 0, Math.PI * 2);
+      eCtx.arc(mids[i].x, mids[i].y, 11, 0, Math.PI * 2);
+      eCtx.fillStyle = '#10b981';
+      eCtx.fill();
+      eCtx.lineWidth = 2.5;
+      eCtx.strokeStyle = '#ffffff';
+      eCtx.stroke();
+    }
+
+    // Draw 4 Corner Handles (Blue dots - independent perspective corners)
+    for (let i = 0; i < 4; i++) {
+      eCtx.beginPath();
+      eCtx.arc(pts[i].x, pts[i].y, 12, 0, Math.PI * 2);
       eCtx.fillStyle = '#0284c7';
       eCtx.fill();
       eCtx.lineWidth = 3;
@@ -487,35 +498,84 @@
 
   function onPointerDown(evt) {
     const pos = getPointerPos(evt);
-    let bestIdx = -1;
-    let bestDist = 36;
+    const mids = getEdgeMidpoints();
+    let bestHandle = null;
+    let bestDist = 34;
+
+    // Check 4 corners first
     for (let i = 0; i < 4; i++) {
       const px = PAD + corners[i].x * dispScale;
       const py = PAD + corners[i].y * dispScale;
       const d = Math.hypot(pos.x - px, pos.y - py);
       if (d < bestDist) {
         bestDist = d;
-        bestIdx = i;
+        bestHandle = { type: 'corner', idx: i };
       }
     }
-    if (bestIdx !== -1) {
-      draggingIdx = bestIdx;
+    // Check 4 edge midpoints
+    for (let i = 0; i < 4; i++) {
+      const px = PAD + mids[i].x * dispScale;
+      const py = PAD + mids[i].y * dispScale;
+      const d = Math.hypot(pos.x - px, pos.y - py);
+      if (d < bestDist) {
+        bestDist = d;
+        bestHandle = { type: 'edge', idx: i };
+      }
+    }
+
+    if (bestHandle) {
+      draggingHandle = bestHandle;
+      dragStartPos = {
+        x: (pos.x - PAD) / dispScale,
+        y: (pos.y - PAD) / dispScale
+      };
+      dragStartCorners = corners.map(p => ({ x: p.x, y: p.y }));
       evt.preventDefault();
     }
   }
 
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
   function onPointerMove(evt) {
-    if (draggingIdx === -1) return;
+    if (!draggingHandle) return;
     evt.preventDefault();
     const pos = getPointerPos(evt);
-    const sx = Math.max(0, Math.min(sourceCanvas.width, (pos.x - PAD) / dispScale));
-    const sy = Math.max(0, Math.min(sourceCanvas.height, (pos.y - PAD) / dispScale));
-    corners[draggingIdx] = { x: sx, y: sy };
+    const curX = (pos.x - PAD) / dispScale;
+    const curY = (pos.y - PAD) / dispScale;
+    const sw = sourceCanvas.width;
+    const sh = sourceCanvas.height;
+
+    if (draggingHandle.type === 'corner') {
+      corners[draggingHandle.idx] = {
+        x: clamp(curX, 0, sw),
+        y: clamp(curY, 0, sh)
+      };
+    } else if (draggingHandle.type === 'edge') {
+      const dx = curX - dragStartPos.x;
+      const dy = curY - dragStartPos.y;
+      const i = draggingHandle.idx;
+      // Move both corners of that edge parallel/straight together
+      if (i === 0) { // Top edge: move TL(0) & TR(1) vertically
+        corners[0].y = clamp(dragStartCorners[0].y + dy, 0, sh);
+        corners[1].y = clamp(dragStartCorners[1].y + dy, 0, sh);
+      } else if (i === 1) { // Right edge: move TR(1) & BR(2) horizontally
+        corners[1].x = clamp(dragStartCorners[1].x + dx, 0, sw);
+        corners[2].x = clamp(dragStartCorners[2].x + dx, 0, sw);
+      } else if (i === 2) { // Bottom edge: move BR(2) & BL(3) vertically
+        corners[2].y = clamp(dragStartCorners[2].y + dy, 0, sh);
+        corners[3].y = clamp(dragStartCorners[3].y + dy, 0, sh);
+      } else if (i === 3) { // Left edge: move BL(3) & TL(0) horizontally
+        corners[3].x = clamp(dragStartCorners[3].x + dx, 0, sw);
+        corners[0].x = clamp(dragStartCorners[0].x + dx, 0, sw);
+      }
+    }
     drawEditor();
   }
 
   function onPointerUp() {
-    draggingIdx = -1;
+    draggingHandle = null;
   }
 
   editorCanvas.addEventListener('mousedown', onPointerDown);
@@ -570,7 +630,8 @@
   };
 
   document.getElementById('btnCancelCrop').onclick = () => {
-    processNextCropInQueue();
+    cropModal.classList.add('hidden');
+    currentEditingId = null;
   };
 
   function computeHomography(srcPts, dstPts) {
@@ -690,7 +751,8 @@
         }
 
         renderFileList();
-        processNextCropInQueue();
+        cropModal.classList.add('hidden');
+        currentEditingId = null;
       } finally {
         btnSave.disabled = false;
         btnSave.textContent = '✅ সোজা ও সেভ করুন';
