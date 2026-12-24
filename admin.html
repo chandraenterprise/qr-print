@@ -57,7 +57,9 @@
       padding: 10px 16px; border: none; border-radius: 8px; font-size: 0.92rem;
       font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; }
     .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-outline { background: #fff; color: var(--text); border: 1.5px solid var(--border); }
@@ -101,8 +103,8 @@
       border: 1px solid var(--border); border-radius: 8px; background: #f8fafc;
       min-height: 220px; max-height: 460px; overflow: auto; padding: 12px; text-align: center; margin: 12px 0;
     }
-    .preview-area img { max-width: 100%; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.12); margin-bottom: 12px; }
-    .preview-area iframe { width: 100%; height: 380px; border: none; border-radius: 6px; margin-bottom: 10px; }
+    .preview-area img { max-width: 100%; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.12); margin-bottom: 8px; }
+    .preview-area iframe { width: 100%; height: 380px; border: none; border-radius: 6px; margin-bottom: 8px; }
     .preview-file-block { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed var(--border); }
 
     .popup-toast {
@@ -119,26 +121,19 @@
 
     #printCanvasArea { display: none; }
 
-    /* Named Pages for Smart Auto-Orientation (Portrait stays Portrait, Landscape stays Landscape) */
-    @page {
-      margin: 6mm;
-      size: A4 portrait;
-    }
-    @page portrait_page {
-      size: A4 portrait;
-      margin: 6mm;
-    }
-    @page landscape_page {
-      size: A4 landscape;
-      margin: 6mm;
-    }
+    /* Named Pages for Smart Auto-Orientation with SAFE heights to prevent extra blank pages */
+    @page { margin: 5mm; size: A4 portrait; }
+    @page portrait_page { size: A4 portrait; margin: 5mm; }
+    @page landscape_page { size: A4 landscape; margin: 5mm; }
 
     @media print {
       html, body {
         background: #fff !important;
         margin: 0 !important;
         padding: 0 !important;
+        width: 100% !important;
         height: auto !important;
+        overflow: visible !important;
       }
       .topbar, .container, .popup-toast {
         display: none !important;
@@ -152,43 +147,49 @@
       .print-page-portrait {
         page: portrait_page;
         width: 100%;
-        height: 280mm;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        text-align: center;
+        overflow: hidden;
+        margin: 0;
+        padding: 0;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        page-break-after: always;
+        break-after: page;
+      }
+      .print-page-landscape {
+        page: landscape_page;
+        width: 100%;
+        text-align: center;
+        overflow: hidden;
+        margin: 0;
+        padding: 0;
+        page-break-inside: avoid;
+        break-inside: avoid;
         page-break-after: always;
         break-after: page;
       }
       .print-page-portrait:last-child,
       .print-page-landscape:last-child {
-        page-break-after: auto;
-        break-after: auto;
+        page-break-after: auto !important;
+        break-after: auto !important;
       }
       .print-page-portrait img {
         max-width: 100%;
-        max-height: 276mm;
+        max-height: 270mm;
         width: auto;
         height: auto;
         object-fit: contain;
         display: block;
-      }
-      .print-page-landscape {
-        page: landscape_page;
-        width: 100%;
-        height: 194mm;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        page-break-after: always;
-        break-after: page;
+        margin: 0 auto;
       }
       .print-page-landscape img {
         max-width: 100%;
-        max-height: 190mm;
+        max-height: 185mm;
         width: auto;
         height: auto;
         object-fit: contain;
         display: block;
+        margin: 0 auto;
       }
       .print-a4-grid {
         page: portrait_page;
@@ -196,9 +197,11 @@
         flex-direction: column;
         align-items: center;
         justify-content: flex-start;
-        gap: 14mm;
+        gap: 10mm;
         width: 100%;
-        padding-top: 6mm;
+        padding-top: 4mm;
+        page-break-after: auto;
+        break-after: auto;
       }
       .print-a4-grid img {
         max-width: 90%;
@@ -317,6 +320,7 @@
           <div class="preview-area" id="previewArea"></div>
 
           <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
+            <button class="btn btn-accent" id="btnDownloadFiles">⬇️ ডাউনলোড করুন (Save to PC)</button>
             <button class="btn btn-outline" id="btnSaveEdits">💾 এডিট সেভ</button>
             <button class="btn btn-danger" id="btnDeleteJob">🗑️ ডিলিট</button>
             <button class="btn btn-primary hidden" id="btnPrintA4Grid">🪪 1-পেইজে কার্ড প্রিন্ট (A4)</button>
@@ -387,6 +391,7 @@
   const popupToast = document.getElementById('popupToast');
   const btnPrintA4Grid = document.getElementById('btnPrintA4Grid');
   const btnFinalPrint = document.getElementById('btnFinalPrint');
+  const btnDownloadFiles = document.getElementById('btnDownloadFiles');
 
   let jobs = [];
   let selectedJobId = null;
@@ -403,7 +408,6 @@
     viewQR.classList.remove('hidden'); viewShop.classList.add('hidden');
   };
 
-  // Auto-Print toggle
   autoPrintToggle.checked = localStorage.getItem('chandra_autoprint') === 'true';
   updateAutoPrintLabel();
   autoPrintToggle.addEventListener('change', () => {
@@ -420,7 +424,6 @@
     }
   }
 
-  // Smart Auto-Orientation toggle (Portrait stays Portrait, Landscape stays Landscape)
   const savedOrient = localStorage.getItem('chandra_autoorient');
   autoOrientToggle.checked = savedOrient === null ? true : savedOrient === 'true';
   updateAutoOrientLabel();
@@ -535,6 +538,21 @@
     return resolved;
   }
 
+  window.downloadSingleFile = async function(jobId, fileIdx) {
+    const job = jobs.find(j => j.id === jobId);
+    if (!job) return;
+    const resolvedFiles = await resolveJobFiles(job);
+    const f = resolvedFiles[fileIdx];
+    if (!f) return;
+    const a = document.createElement('a');
+    a.href = f.dataUrl;
+    const safeName = (job.name || 'customer').replace(/[^\w\s-]/g, '').trim() || 'file';
+    a.download = f.fileName || `${safeName}_${fileIdx + 1}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   window.selectJob = async function(id) {
     const job = jobs.find(j => j.id === id);
     if (!job) return;
@@ -566,13 +584,37 @@
     }
 
     preview.innerHTML = resolvedFiles.map((f, i) => {
+      const dlBtn = `<div style="margin-top:6px;"><button type="button" class="btn btn-accent btn-sm" onclick="window.downloadSingleFile('${id}', ${i})">⬇️ এই ফাইলটি ডাউনলোড করুন</button></div>`;
       if (f.fileType && f.fileType.startsWith('image/')) {
-        return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName}</div><img src="${f.dataUrl}" alt="${f.fileName}"></div>`;
+        return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName}</div><img src="${f.dataUrl}" alt="${f.fileName}">${dlBtn}</div>`;
       } else {
-        return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName} (PDF)</div><iframe src="${f.dataUrl}"></iframe></div>`;
+        return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName} (PDF)</div><iframe src="${f.dataUrl}"></iframe>${dlBtn}</div>`;
       }
     }).join('');
   };
+
+  btnDownloadFiles.addEventListener('click', async () => {
+    if (!selectedJobId) return;
+    const job = jobs.find(j => j.id === selectedJobId);
+    if (!job) return;
+
+    const origText = btnDownloadFiles.textContent;
+    btnDownloadFiles.disabled = true;
+    btnDownloadFiles.textContent = '⏳ ডাউনলোড হচ্ছে...';
+
+    try {
+      const resolvedFiles = await resolveJobFiles(job);
+      for (let i = 0; i < resolvedFiles.length; i++) {
+        await window.downloadSingleFile(selectedJobId, i);
+      }
+    } catch (err) {
+      console.error(err);
+      alert('ফাইল ডাউনলোড করতে সমস্যা হয়েছে।');
+    } finally {
+      btnDownloadFiles.disabled = false;
+      btnDownloadFiles.textContent = origText;
+    }
+  });
 
   document.getElementById('btnSaveEdits').addEventListener('click', async () => {
     if (!selectedJobId) return;
@@ -615,7 +657,6 @@
     document.getElementById('noJobSelected').classList.remove('hidden');
   });
 
-  // Detect image dimensions without rotating pixels
   function getImageOrientation(dataUrl) {
     return new Promise((resolve) => {
       const img = new Image();
@@ -630,7 +671,6 @@
     });
   }
 
-  // Convert PDF Data URL to an array of { src, isLandscape } objects WITHOUT rotating pixels
   async function renderPdfToPages(pdfDataUrl) {
     const base64 = pdfDataUrl.includes(',') ? pdfDataUrl.split(',')[1] : pdfDataUrl;
     const raw = atob(base64);
@@ -670,7 +710,7 @@
       const smartOrient = !asA4Grid && autoOrientToggle.checked;
       const resolvedFiles = await resolveJobFiles(job);
       const printArea = document.getElementById('printCanvasArea');
-      const printablePages = []; // Array of { src, isLandscape }
+      const printablePages = [];
 
       for (const f of resolvedFiles) {
         const isImg = f.fileType && f.fileType.startsWith('image/');
@@ -703,7 +743,7 @@
       }, 250);
     } catch (err) {
       console.error(err);
-      alert('PDF প্রিন্ট করতে সমস্যা হয়েছে! প্রিভিউ প্যানেল থেকে ডাউনলোড করে প্রিন্ট করুন।');
+      alert('PDF প্রিন্ট করতে সমস্যা হয়েছে! ডাউনলোড বাটনে ক্লিক করে প্রিন্ট করুন।');
     } finally {
       btnFinalPrint.disabled = false;
       btnFinalPrint.textContent = origText;
