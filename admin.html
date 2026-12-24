@@ -7,6 +7,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- PDF.js for converting PDF pages to printable high-res images -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- jsPDF for saving JPG/PNG images as PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
     :root {
       --primary: #0f4c81;
@@ -106,6 +108,7 @@
     .preview-area img { max-width: 100%; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.12); margin-bottom: 8px; }
     .preview-area iframe { width: 100%; height: 380px; border: none; border-radius: 6px; margin-bottom: 8px; }
     .preview-file-block { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed var(--border); }
+    .dl-btn-group { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
     .popup-toast {
       position: fixed; bottom: 20px; right: 20px; z-index: 999;
@@ -121,7 +124,6 @@
 
     #printCanvasArea { display: none; }
 
-    /* Named Pages for Smart Auto-Orientation with SAFE heights to prevent extra blank pages */
     @page { margin: 5mm; size: A4 portrait; }
     @page portrait_page { size: A4 portrait; margin: 5mm; }
     @page landscape_page { size: A4 landscape; margin: 5mm; }
@@ -320,7 +322,8 @@
           <div class="preview-area" id="previewArea"></div>
 
           <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
-            <button class="btn btn-accent" id="btnDownloadFiles">⬇️ ডাউনলোড করুন (Save to PC)</button>
+            <button class="btn btn-accent" id="btnDownloadAllJpg">⬇️ সব JPG সেভ</button>
+            <button class="btn btn-primary" id="btnDownloadAllPdf">⬇️ সব PDF সেভ</button>
             <button class="btn btn-outline" id="btnSaveEdits">💾 এডিট সেভ</button>
             <button class="btn btn-danger" id="btnDeleteJob">🗑️ ডিলিট</button>
             <button class="btn btn-primary hidden" id="btnPrintA4Grid">🪪 1-পেইজে কার্ড প্রিন্ট (A4)</button>
@@ -391,7 +394,8 @@
   const popupToast = document.getElementById('popupToast');
   const btnPrintA4Grid = document.getElementById('btnPrintA4Grid');
   const btnFinalPrint = document.getElementById('btnFinalPrint');
-  const btnDownloadFiles = document.getElementById('btnDownloadFiles');
+  const btnDownloadAllJpg = document.getElementById('btnDownloadAllJpg');
+  const btnDownloadAllPdf = document.getElementById('btnDownloadAllPdf');
 
   let jobs = [];
   let selectedJobId = null;
@@ -492,10 +496,10 @@
           <span class="badge ${j.status === 'printed' ? 'badge-printed' : 'badge-pending'}">${j.status === 'printed' ? 'Printed' : 'Pending'}</span>
         </div>
         <div style="font-size:0.8rem; color:var(--muted);">
-          ${j.time} • ${j.sets} সেট • ${j.copies} কপি • ${j.side}
+          ${j.phone ? j.phone + ' • ' : ''}${j.time} • ${j.sets} সেট • ${j.copies} কপি
         </div>
         <div style="font-size:0.78rem; color:var(--primary); margin-top:3px;">
-          📎 ${j.fileCount || 1}টি ফাইল | ${j.color}
+          📎 ${j.fileCount || 1}টি ফাইল | ${j.color} | ${j.side}
         </div>
       </div>
     `).join('');
@@ -538,19 +542,85 @@
     return resolved;
   }
 
-  window.downloadSingleFile = async function(jobId, fileIdx) {
+  // Helper: Generate clean base filename using Customer Name + Mobile Number
+  function getCustomerBaseFilename(job) {
+    const rawName = (document.getElementById('editName').value || job.name || 'Customer').trim();
+    const rawPhone = (document.getElementById('editPhone').value || job.phone || '').replace(/\D/g, '').trim();
+    const safeName = rawName.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_');
+    return rawPhone ? `${safeName}_${rawPhone}` : safeName;
+  }
+
+  // Download raw dataUrl with a specific filename
+  function triggerDownload(dataUrl, filename) {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  // Convert an image DataURL to a single-page PDF using jsPDF
+  function saveImageAsPdf(imgDataUrl, filename) {
+    return new Promise((resolve, reject) => {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        reject(new Error("jsPDF not loaded"));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const { jsPDF } = window.jspdf;
+        const isLandscape = img.naturalWidth > img.naturalHeight;
+        const pdf = new jsPDF({
+          orientation: isLandscape ? 'landscape' : 'portrait',
+          unit: 'mm',
+          format: 'a4'
+        });
+        const pageW = pdf.internal.pageSize.getWidth();
+        const pageH = pdf.internal.pageSize.getHeight();
+        const margin = 5;
+        const maxW = pageW - margin * 2;
+        const maxH = pageH - margin * 2;
+        const ratio = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+        const w = img.naturalWidth * ratio;
+        const h = img.naturalHeight * ratio;
+        const x = (pageW - w) / 2;
+        const y = (pageH - h) / 2;
+        pdf.addImage(imgDataUrl, 'JPEG', x, y, w, h);
+        pdf.save(filename);
+        resolve();
+      };
+      img.onerror = reject;
+      img.src = imgDataUrl;
+    });
+  }
+
+  window.downloadFileAs = async function(jobId, fileIdx, format) {
     const job = jobs.find(j => j.id === jobId);
     if (!job) return;
     const resolvedFiles = await resolveJobFiles(job);
     const f = resolvedFiles[fileIdx];
     if (!f) return;
-    const a = document.createElement('a');
-    a.href = f.dataUrl;
-    const safeName = (job.name || 'customer').replace(/[^\w\s-]/g, '').trim() || 'file';
-    a.download = f.fileName || `${safeName}_${fileIdx + 1}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+
+    const baseName = getCustomerBaseFilename(job);
+    const suffix = resolvedFiles.length > 1 ? `_${fileIdx + 1}` : '';
+    const isPdf = (f.fileType && f.fileType.includes('pdf')) || (f.fileName && f.fileName.toLowerCase().endsWith('.pdf'));
+
+    if (isPdf) {
+      triggerDownload(f.dataUrl, `${baseName}${suffix}.pdf`);
+      return;
+    }
+
+    if (format === 'pdf') {
+      try {
+        await saveImageAsPdf(f.dataUrl, `${baseName}${suffix}.pdf`);
+      } catch (err) {
+        console.error(err);
+        alert('PDF তৈরি করতে সমস্যা হয়েছে! JPG হিসেবে ডাউনলোড করুন।');
+      }
+    } else {
+      triggerDownload(f.dataUrl, `${baseName}${suffix}.jpg`);
+    }
   };
 
   window.selectJob = async function(id) {
@@ -584,35 +654,41 @@
     }
 
     preview.innerHTML = resolvedFiles.map((f, i) => {
-      const dlBtn = `<div style="margin-top:6px;"><button type="button" class="btn btn-accent btn-sm" onclick="window.downloadSingleFile('${id}', ${i})">⬇️ এই ফাইলটি ডাউনলোড করুন</button></div>`;
-      if (f.fileType && f.fileType.startsWith('image/')) {
-        return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName}</div><img src="${f.dataUrl}" alt="${f.fileName}">${dlBtn}</div>`;
+      const isImg = f.fileType && f.fileType.startsWith('image/');
+      if (isImg) {
+        const dlBtns = `
+          <div class="dl-btn-group">
+            <button type="button" class="btn btn-accent btn-sm" onclick="window.downloadFileAs('${id}', ${i}, 'jpg')">⬇️ JPG সেভ</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="window.downloadFileAs('${id}', ${i}, 'pdf')">⬇️ PDF সেভ</button>
+          </div>`;
+        return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName}</div><img src="${f.dataUrl}" alt="${f.fileName}">${dlBtns}</div>`;
       } else {
+        const dlBtn = `
+          <div class="dl-btn-group">
+            <button type="button" class="btn btn-primary btn-sm" onclick="window.downloadFileAs('${id}', ${i}, 'pdf')">⬇️ PDF সেভ</button>
+          </div>`;
         return `<div class="preview-file-block"><div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName} (PDF)</div><iframe src="${f.dataUrl}"></iframe>${dlBtn}</div>`;
       }
     }).join('');
   };
 
-  btnDownloadFiles.addEventListener('click', async () => {
+  btnDownloadAllJpg.addEventListener('click', async () => {
     if (!selectedJobId) return;
     const job = jobs.find(j => j.id === selectedJobId);
     if (!job) return;
+    const resolvedFiles = await resolveJobFiles(job);
+    for (let i = 0; i < resolvedFiles.length; i++) {
+      await window.downloadFileAs(selectedJobId, i, 'jpg');
+    }
+  });
 
-    const origText = btnDownloadFiles.textContent;
-    btnDownloadFiles.disabled = true;
-    btnDownloadFiles.textContent = '⏳ ডাউনলোড হচ্ছে...';
-
-    try {
-      const resolvedFiles = await resolveJobFiles(job);
-      for (let i = 0; i < resolvedFiles.length; i++) {
-        await window.downloadSingleFile(selectedJobId, i);
-      }
-    } catch (err) {
-      console.error(err);
-      alert('ফাইল ডাউনলোড করতে সমস্যা হয়েছে।');
-    } finally {
-      btnDownloadFiles.disabled = false;
-      btnDownloadFiles.textContent = origText;
+  btnDownloadAllPdf.addEventListener('click', async () => {
+    if (!selectedJobId) return;
+    const job = jobs.find(j => j.id === selectedJobId);
+    if (!job) return;
+    const resolvedFiles = await resolveJobFiles(job);
+    for (let i = 0; i < resolvedFiles.length; i++) {
+      await window.downloadFileAs(selectedJobId, i, 'pdf');
     }
   });
 
