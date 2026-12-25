@@ -1,15 +1,131 @@
-    @page {
-      margin: 5mm;
-      size: A4 portrait;
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CHANDRA ENTERPRISES - Shop Admin Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f4c81;
+      --primary-dark: #0a365c;
+      --accent: #0284c7;
+      --success: #15803d;
+      --danger: #b91c1c;
+      --warning: #d97706;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
     }
-    @page portrait_page {
-      size: A4 portrait;
-      margin: 5mm;
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    .topbar {
+      background: var(--primary); color: #fff; padding: 12px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
     }
-    @page landscape_page {
-      size: A4 landscape;
-      margin: 5mm;
+    .brand h1 { font-size: 1.15rem; letter-spacing: 0.4px; }
+    .brand p { font-size: 0.78rem; opacity: 0.9; }
+    .mode-switch { display: flex; gap: 6px; background: rgba(255,255,255,0.15); padding: 4px; border-radius: 8px; }
+    .mode-btn {
+      border: none; padding: 7px 12px; border-radius: 6px; cursor: pointer;
+      font-size: 0.85rem; font-weight: 600; color: #fff; background: transparent; transition: 0.2s;
     }
+    .mode-btn.active { background: #fff; color: var(--primary); }
+
+    .container { max-width: 1120px; margin: 16px auto; padding: 0 12px; }
+    .card {
+      background: var(--card); border-radius: 12px; border: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05); padding: 18px; margin-bottom: 16px;
+    }
+    .card-title { font-size: 1.05rem; font-weight: 700; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    label { font-size: 0.86rem; font-weight: 600; color: var(--text); }
+    input[type="text"], input[type="tel"], input[type="number"], select {
+      padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.94rem; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    .btn {
+      padding: 10px 16px; border: none; border-radius: 8px; font-size: 0.92rem;
+      font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border: 1.5px solid var(--border); }
+
+    .toggles-row {
+      display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+    }
+    .auto-print-bar {
+      flex: 1; min-width: 260px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 12px 16px; border-radius: 10px; background: #f8fafc; border: 1.5px solid var(--border);
+    }
+    .switch { position: relative; display: inline-block; width: 54px; height: 28px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #94a3b8; transition: .25s; border-radius: 28px;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 22px; width: 22px; left: 3px; bottom: 3px;
+      background-color: white; transition: .25s; border-radius: 50%;
+    }
+    input:checked + .slider { background-color: var(--success); }
+    input:checked + .slider:before { transform: translateX(26px); }
+
+    .shop-grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+    @media (max-width: 820px) { .shop-grid { grid-template-columns: 1fr; } }
+
+    .queue-item {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px;
+      cursor: pointer; background: #fff; transition: 0.2s;
+    }
+    .queue-item:hover, .queue-item.selected { border-color: var(--primary); background: #eff6ff; }
+    .queue-item.printed { border-left: 5px solid var(--success); opacity: 0.85; }
+    .queue-item.pending { border-left: 5px solid var(--warning); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.72rem; font-weight: 700; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-printed { background: #dcfce7; color: #166534; }
+
+    .preview-area {
+      border: 1px solid var(--border); border-radius: 8px; background: #f8fafc;
+      min-height: 220px; max-height: 460px; overflow: auto; padding: 12px; text-align: center; margin: 12px 0;
+    }
+    .preview-area img { max-width: 100%; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.12); margin-bottom: 8px; }
+    .preview-area iframe { width: 100%; height: 380px; border: none; border-radius: 6px; margin-bottom: 8px; }
+    .preview-file-block { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed var(--border); }
+    .dl-btn-group { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+    .popup-toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 999;
+      background: var(--primary); color: #fff; padding: 14px 18px; border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25); max-width: 340px; cursor: pointer;
+      display: none; border-left: 5px solid #38bdf8;
+    }
+    .popup-toast h4 { font-size: 0.96rem; margin-bottom: 4px; }
+    .popup-toast p { font-size: 0.82rem; opacity: 0.95; }
+
+    .hidden { display: none !important; }
+    .qr-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; background: #fff; border-radius: 10px; border: 1px solid var(--border); }
+
+    #printCanvasArea { display: none; }
+
+    /* Print styles: prevents extra blank page at the end */
+    @page { margin: 5mm; size: A4 portrait; }
+    @page portrait_page { size: A4 portrait; margin: 5mm; }
+    @page landscape_page { size: A4 landscape; margin: 5mm; }
 
     @media print {
       html, body {
@@ -52,7 +168,6 @@
         page-break-before: always;
         break-before: page;
       }
-      /* প্রথম পাতার আগে কোনো ফাঁকা পেজ ব্রেক হবে না */
       #printCanvasArea > div:first-child {
         page-break-before: auto !important;
         break-before: auto !important;
@@ -93,3 +208,654 @@
         padding: 4px;
       }
     }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <h1>CHANDRA ENTERPRISES — Admin Dashboard</h1>
+    <p>Madanmohanpur Rathtala, Bankura | Contact: 9735351587</p>
+  </div>
+  <div class="mode-switch">
+    <button class="mode-btn active" id="tabShop">Print Dashboard <span id="pendingBadge" style="background:#f59e0b;color:#000;padding:1px 6px;border-radius:99px;font-size:0.75rem;margin-left:3px;">0</span></button>
+    <button class="mode-btn" id="tabQR">Customer QR</button>
+  </div>
+</div>
+
+<div class="container">
+
+  <div id="viewShop">
+    <div class="toggles-row">
+      <div class="auto-print-bar">
+        <div>
+          <strong>Auto-Print Mode:</strong>
+          <span id="autoPrintStatus" style="margin-left:6px; font-weight:700; color:var(--danger);">OFF</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoPrintToggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="auto-print-bar">
+        <div>
+          <strong>Smart Orientation (Auto Portrait/Landscape):</strong>
+          <span id="autoOrientStatus" style="margin-left:6px; font-weight:700; color:var(--success);">ON</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoOrientToggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="shop-grid">
+      <div class="card">
+        <div class="card-title">
+          <span>Print Request List</span>
+          <button class="btn btn-outline" id="btnClearPrinted" style="padding:4px 8px; font-size:0.75rem;">Clear Printed</button>
+        </div>
+        <div id="queueList">
+          <p style="color:var(--muted); font-size:0.86rem; text-align:center; padding:20px 0;">Loading...</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Preview & Edit Panel</span>
+          <span id="selectedStatusBadge"></span>
+        </div>
+
+        <div id="noJobSelected" style="text-align:center; color:var(--muted); padding:50px 10px;">
+          Left side list theke ba popup notification-e click kore customer-er document dekhun.
+        </div>
+
+        <div id="jobEditor" class="hidden">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Customer Name</label>
+              <input type="text" id="editName">
+            </div>
+            <div class="form-group">
+              <label>Mobile Number</label>
+              <input type="text" id="editPhone">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Sets</label>
+              <input type="number" id="editSets" min="1">
+            </div>
+            <div class="form-group">
+              <label>Copies</label>
+              <input type="number" id="editCopies" min="1">
+            </div>
+            <div class="form-group">
+              <label>Side (Single / Both)</label>
+              <select id="editSide">
+                <option value="Single Side">Single Side</option>
+                <option value="Both Side">Both Side</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Color (Color / B&W)</label>
+              <select id="editColor">
+                <option value="Black & White">Black & White</option>
+                <option value="Color">Color</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Page Range</label>
+            <input type="text" id="editPages">
+          </div>
+
+          <div class="preview-area" id="previewArea"></div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
+            <button class="btn btn-accent" id="btnDownloadAllJpg">Save All JPG</button>
+            <button class="btn btn-primary" id="btnDownloadAllPdf">Save All PDF</button>
+            <button class="btn btn-outline" id="btnSaveEdits">Save Edits</button>
+            <button class="btn btn-danger" id="btnDeleteJob">Delete</button>
+            <button class="btn btn-primary hidden" id="btnPrintA4Grid">1-Page Card Print (A4)</button>
+            <button class="btn btn-success" id="btnFinalPrint">Final Print</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewQR" class="hidden">
+    <div class="card" style="max-width:520px; margin:0 auto; text-align:center;">
+      <div class="card-title" style="justify-content:center;">Shop QR Code for Customers</div>
+      <div class="qr-box">
+        <div id="qrcode"></div>
+        <strong style="color:var(--primary);">CHANDRA ENTERPRISES</strong>
+        <p style="font-size:0.84rem; color:var(--muted);">Scan kore document print-er jonno pathan</p>
+      </div>
+      <div class="form-group" style="margin-top:14px; text-align:left;">
+        <label>Customer Form Link (GitHub Pages URL):</label>
+        <input type="text" id="qrUrlInput" value="https://chandraenterprise.github.io/qr-print/">
+      </div>
+      <button class="btn btn-primary" id="btnGenerateQR">Update QR</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="popup-toast" id="popupToast">
+  <h4 id="toastTitle">New Print Request!</h4>
+  <p id="toastBody">Click kore preview dekhun ar print korun</p>
+</div>
+
+<div id="printCanvasArea"></div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDFI_TwLpxZ2k6bQ8GlrLrGROfpc9mCDQc",
+    authDomain: "santu-2dac2.firebaseapp.com",
+    projectId: "santu-2dac2",
+    storageBucket: "santu-2dac2.firebasestorage.app",
+    messagingSenderId: "690657691834",
+    appId: "1:690657691834:web:392dcbd56b84c07d259a83",
+    measurementId: "G-6D8CHGNB96"
+  };
+
+  let db;
+  try {
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+  } catch (e) {
+    console.error("Firebase init error:", e);
+    document.getElementById('queueList').innerHTML = `<p style="color:#b91c1c; text-align:center; padding:16px;">Firebase connect korte somoshya hoyeche: ${e.message}</p>`;
+  }
+
+  const tabShop = document.getElementById('tabShop');
+  const tabQR = document.getElementById('tabQR');
+  const viewShop = document.getElementById('viewShop');
+  const viewQR = document.getElementById('viewQR');
+  const autoPrintToggle = document.getElementById('autoPrintToggle');
+  const autoPrintStatus = document.getElementById('autoPrintStatus');
+  const autoOrientToggle = document.getElementById('autoOrientToggle');
+  const autoOrientStatus = document.getElementById('autoOrientStatus');
+  const queueList = document.getElementById('queueList');
+  const pendingBadge = document.getElementById('pendingBadge');
+  const popupToast = document.getElementById('popupToast');
+  const btnPrintA4Grid = document.getElementById('btnPrintA4Grid');
+  const btnFinalPrint = document.getElementById('btnFinalPrint');
+  const btnDownloadAllJpg = document.getElementById('btnDownloadAllJpg');
+  const btnDownloadAllPdf = document.getElementById('btnDownloadAllPdf');
+
+  let jobs = [];
+  let selectedJobId = null;
+  let loadedFilesCache = {};
+  let lastNotifiedJobId = null;
+  let isFirstLoad = true;
+
+  tabShop.onclick = () => {
+    tabShop.classList.add('active'); tabQR.classList.remove('active');
+    viewShop.classList.remove('hidden'); viewQR.classList.add('hidden');
+  };
+  tabQR.onclick = () => {
+    tabQR.classList.add('active'); tabShop.classList.remove('active');
+    viewQR.classList.remove('hidden'); viewShop.classList.add('hidden');
+  };
+
+  autoPrintToggle.checked = localStorage.getItem('chandra_autoprint') === 'true';
+  updateAutoPrintLabel();
+  autoPrintToggle.addEventListener('change', () => {
+    localStorage.setItem('chandra_autoprint', autoPrintToggle.checked);
+    updateAutoPrintLabel();
+  });
+  function updateAutoPrintLabel() {
+    autoPrintStatus.textContent = autoPrintToggle.checked ? 'ON' : 'OFF';
+    autoPrintStatus.style.color = autoPrintToggle.checked ? 'var(--success)' : 'var(--danger)';
+  }
+
+  const savedOrient = localStorage.getItem('chandra_autoorient');
+  autoOrientToggle.checked = savedOrient === null ? true : savedOrient === 'true';
+  updateAutoOrientLabel();
+  autoOrientToggle.addEventListener('change', () => {
+    localStorage.setItem('chandra_autoorient', autoOrientToggle.checked);
+    updateAutoOrientLabel();
+  });
+  function updateAutoOrientLabel() {
+    autoOrientStatus.textContent = autoOrientToggle.checked ? 'ON' : 'OFF';
+    autoOrientStatus.style.color = autoOrientToggle.checked ? 'var(--success)' : 'var(--danger)';
+  }
+
+  if (db) {
+    const q = query(collection(db, "print_jobs"), orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+      const newJobs = [];
+      snapshot.forEach((docSnap) => {
+        newJobs.push({ id: docSnap.id, ...docSnap.data() });
+      });
+
+      if (!isFirstLoad && newJobs.length > jobs.length) {
+        const latest = newJobs[0];
+        if (latest.status === 'pending') handleIncomingJob(latest);
+      }
+      jobs = newJobs;
+      isFirstLoad = false;
+      updateBadge();
+      renderQueue();
+    }, (error) => {
+      console.error("Firestore read error:", error);
+      queueList.innerHTML = `<p style="color:#b91c1c; font-size:0.84rem; text-align:center; padding:16px;">Data load hoyni! Internet ba Firebase Rules check korun.<br>(${error.message})</p>`;
+    });
+  }
+
+  function updateBadge() {
+    pendingBadge.textContent = jobs.filter(j => j.status === 'pending').length;
+  }
+
+  function handleIncomingJob(job) {
+    lastNotifiedJobId = job.id;
+    document.getElementById('toastTitle').textContent = `New Print: ${job.name || 'Customer'}`;
+    document.getElementById('toastBody').textContent = `${job.sets || 1} set | ${job.copies || 1} copy | ${job.fileCount || 1} file`;
+    popupToast.style.display = 'block';
+    if (autoPrintToggle.checked) {
+      window.selectJob(job.id).then(() => {
+        setTimeout(() => triggerFinalPrint(job.id, false), 600);
+      });
+    }
+  }
+
+  popupToast.addEventListener('click', () => {
+    popupToast.style.display = 'none';
+    tabShop.click();
+    if (lastNotifiedJobId) window.selectJob(lastNotifiedJobId);
+  });
+
+  function renderQueue() {
+    if (!jobs.length) {
+      queueList.innerHTML = '<p style="color:var(--muted); font-size:0.86rem; text-align:center; padding:20px 0;">Ekhono kono print request asheni.</p>';
+      return;
+    }
+    queueList.innerHTML = jobs.map(j => `
+      <div class="queue-item ${j.status || 'pending'} ${selectedJobId === j.id ? 'selected' : ''}" onclick="window.selectJob('${j.id}')">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <strong>${j.name || 'Customer'}</strong>
+          <span class="badge ${j.status === 'printed' ? 'badge-printed' : 'badge-pending'}">${j.status === 'printed' ? 'Printed' : 'Pending'}</span>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted);">
+          ${j.phone ? j.phone + ' • ' : ''}${j.time || ''} • ${j.sets || 1} set • ${j.copies || 1} copy
+        </div>
+        <div style="font-size:0.78rem; color:var(--primary); margin-top:3px;">
+          ${j.fileCount || 1} file | ${j.color || 'Black & White'} | ${j.side || 'Single Side'}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function resolveJobFiles(job) {
+    if (loadedFilesCache[job.id]) return loadedFilesCache[job.id];
+
+    const filesList = (job.files && job.files.length) ? job.files : [{
+      fileName: job.fileName || 'file',
+      fileType: job.fileType || 'image/jpeg',
+      isChunked: false,
+      fileData: job.fileData || ''
+    }];
+
+    const hasChunked = filesList.some(f => f.isChunked);
+    let chunksMap = {};
+    if (hasChunked && db) {
+      const snap = await getDocs(collection(db, "print_jobs", job.id, "file_chunks"));
+      snap.forEach(d => {
+        const data = d.data();
+        if (!chunksMap[data.fileIndex]) chunksMap[data.fileIndex] = [];
+        chunksMap[data.fileIndex][data.chunkIndex] = data.data;
+      });
+    }
+
+    const resolved = filesList.map((f, idx) => {
+      let dataUrl = f.fileData || '';
+      if (f.isChunked && chunksMap[idx]) {
+        dataUrl = chunksMap[idx].join('');
+      }
+      return {
+        fileName: f.fileName || `file_${idx + 1}`,
+        fileType: f.fileType || 'application/octet-stream',
+        dataUrl
+      };
+    });
+
+    loadedFilesCache[job.id] = resolved;
+    return resolved;
+  }
+
+  function getCustomerBaseFilename(job) {
+    const rawName = (document.getElementById('editName').value || job.name || 'Customer').trim();
+    const rawPhone = (document.getElementById('editPhone').value || job.phone || '').replace(/\D/g, '').trim();
+    const safeName = rawName.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_');
+    return rawPhone ? `${safeName}_${rawPhone}` : safeName;
+  }
+
+  function triggerDownload(dataUrl, filename) {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function saveImageAsPdf(imgDataUrl, filename) {
+    return new Promise((resolve, reject) => {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        reject(new Error("jsPDF load hoyni"));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const { jsPDF } = window.jspdf;
+        const isLandscape = img.naturalWidth > img.naturalHeight;
+        const pdf = new jsPDF({
+          orientation: isLandscape ? 'landscape' : 'portrait',
+          unit: 'mm',
+          format: 'a4'
+        });
+        const pageW = pdf.internal.pageSize.getWidth();
+        const pageH = pdf.internal.pageSize.getHeight();
+        const margin = 5;
+        const maxW = pageW - margin * 2;
+        const maxH = pageH - margin * 2;
+        const ratio = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+        const w = img.naturalWidth * ratio;
+        const h = img.naturalHeight * ratio;
+        const x = (pageW - w) / 2;
+        const y = (pageH - h) / 2;
+        const imgType = imgDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+        pdf.addImage(imgDataUrl, imgType, x, y, w, h);
+        pdf.save(filename);
+        resolve();
+      };
+      img.onerror = reject;
+      img.src = imgDataUrl;
+    });
+  }
+
+  window.downloadFileAs = async function(jobId, fileIdx, format) {
+    const job = jobs.find(j => j.id === jobId);
+    if (!job) return;
+    const resolvedFiles = await resolveJobFiles(job);
+    const f = resolvedFiles[fileIdx];
+    if (!f) return;
+
+    const baseName = getCustomerBaseFilename(job);
+    const suffix = resolvedFiles.length > 1 ? `_${fileIdx + 1}` : '';
+    const isPdf = (f.fileType && f.fileType.includes('pdf')) || (f.fileName && f.fileName.toLowerCase().endsWith('.pdf'));
+
+    if (isPdf) {
+      triggerDownload(f.dataUrl, `${baseName}${suffix}.pdf`);
+      return;
+    }
+
+    if (format === 'pdf') {
+      try {
+        await saveImageAsPdf(f.dataUrl, `${baseName}${suffix}.pdf`);
+      } catch (err) {
+        console.error(err);
+        alert('PDF toiri korte somoshya hoyeche! JPG hishebe download korun.');
+      }
+    } else {
+      triggerDownload(f.dataUrl, `${baseName}${suffix}.jpg`);
+    }
+  };
+
+  window.selectJob = async function(id) {
+    const job = jobs.find(j => j.id === id);
+    if (!job) return;
+    selectedJobId = id;
+    renderQueue();
+
+    document.getElementById('noJobSelected').classList.add('hidden');
+    document.getElementById('jobEditor').classList.remove('hidden');
+
+    document.getElementById('editName').value = job.name || '';
+    document.getElementById('editPhone').value = job.phone || '';
+    document.getElementById('editSets').value = job.sets || 1;
+    document.getElementById('editCopies').value = job.copies || 1;
+    document.getElementById('editSide').value = job.side || 'Single Side';
+    document.getElementById('editColor').value = job.color || 'Black & White';
+    document.getElementById('editPages').value = job.pages || 'All';
+
+    document.getElementById('selectedStatusBadge').innerHTML =
+      `<span class="badge ${job.status === 'printed' ? 'badge-printed' : 'badge-pending'}">${job.status === 'printed' ? 'Printed' : 'Pending'}</span>`;
+
+    const preview = document.getElementById('previewArea');
+    preview.innerHTML = '<p style="color:var(--muted); padding:20px;">File load hochhe...</p>';
+    btnPrintA4Grid.classList.add('hidden');
+
+    try {
+      const resolvedFiles = await resolveJobFiles(job);
+      const imageFiles = resolvedFiles.filter(f => f.fileType && f.fileType.startsWith('image/'));
+      if (imageFiles.length >= 2) {
+        btnPrintA4Grid.classList.remove('hidden');
+      }
+
+      preview.innerHTML = resolvedFiles.map((f, i) => {
+        const isImg = f.fileType && f.fileType.startsWith('image/');
+        if (isImg) {
+          return `
+            <div class="preview-file-block">
+              <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName}</div>
+              <img src="${f.dataUrl}" alt="${f.fileName}">
+              <div class="dl-btn-group">
+                <button type="button" class="btn btn-accent btn-sm" onclick="window.downloadFileAs('${id}', ${i}, 'jpg')">Save JPG</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.downloadFileAs('${id}', ${i}, 'pdf')">Save PDF</button>
+              </div>
+            </div>`;
+        } else {
+          return `
+            <div class="preview-file-block">
+              <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px;">${i + 1}. ${f.fileName} (PDF)</div>
+              <iframe src="${f.dataUrl}"></iframe>
+              <div class="dl-btn-group">
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.downloadFileAs('${id}', ${i}, 'pdf')">Save PDF</button>
+              </div>
+            </div>`;
+        }
+      }).join('');
+    } catch (err) {
+      console.error(err);
+      preview.innerHTML = '<p style="color:#b91c1c; padding:20px;">File load korte somoshya hoyeche.</p>';
+    }
+  };
+
+  btnDownloadAllJpg.addEventListener('click', async () => {
+    if (!selectedJobId) return;
+    const job = jobs.find(j => j.id === selectedJobId);
+    if (!job) return;
+    const resolvedFiles = await resolveJobFiles(job);
+    for (let i = 0; i < resolvedFiles.length; i++) {
+      await window.downloadFileAs(selectedJobId, i, 'jpg');
+    }
+  });
+
+  btnDownloadAllPdf.addEventListener('click', async () => {
+    if (!selectedJobId) return;
+    const job = jobs.find(j => j.id === selectedJobId);
+    if (!job) return;
+    const resolvedFiles = await resolveJobFiles(job);
+    for (let i = 0; i < resolvedFiles.length; i++) {
+      await window.downloadFileAs(selectedJobId, i, 'pdf');
+    }
+  });
+
+  document.getElementById('btnSaveEdits').addEventListener('click', async () => {
+    if (!selectedJobId || !db) return;
+    try {
+      await updateDoc(doc(db, "print_jobs", selectedJobId), {
+        name: document.getElementById('editName').value.trim() || 'Customer',
+        phone: document.getElementById('editPhone').value.trim() || '',
+        sets: parseInt(document.getElementById('editSets').value, 10) || 1,
+        copies: parseInt(document.getElementById('editCopies').value, 10) || 1,
+        side: document.getElementById('editSide').value,
+        color: document.getElementById('editColor').value,
+        pages: document.getElementById('editPages').value.trim() || 'All'
+      });
+      alert('Info update kora hoyeche.');
+    } catch (err) {
+      console.error(err);
+      alert('Update korte somoshya hoyeche!');
+    }
+  });
+
+  async function deleteJobWithChunks(jobId) {
+    if (!db) return;
+    const snap = await getDocs(collection(db, "print_jobs", jobId, "file_chunks"));
+    for (const d of snap.docs) {
+      await deleteDoc(doc(db, "print_jobs", jobId, "file_chunks", d.id));
+    }
+    await deleteDoc(doc(db, "print_jobs", jobId));
+    delete loadedFilesCache[jobId];
+  }
+
+  document.getElementById('btnDeleteJob').addEventListener('click', async () => {
+    if (!selectedJobId) return;
+    try {
+      await deleteJobWithChunks(selectedJobId);
+      selectedJobId = null;
+      document.getElementById('jobEditor').classList.add('hidden');
+      document.getElementById('noJobSelected').classList.remove('hidden');
+    } catch (err) {
+      console.error(err);
+      alert('Delete korte somoshya hoyeche!');
+    }
+  });
+
+  document.getElementById('btnClearPrinted').addEventListener('click', async () => {
+    const printedJobs = jobs.filter(j => j.status === 'printed');
+    if (!printedJobs.length) return;
+    try {
+      for (const job of printedJobs) {
+        await deleteJobWithChunks(job.id);
+      }
+      selectedJobId = null;
+      document.getElementById('jobEditor').classList.add('hidden');
+      document.getElementById('noJobSelected').classList.remove('hidden');
+    } catch (err) {
+      console.error(err);
+      alert('Printed job clear korte somoshya hoyeche!');
+    }
+  });
+
+  function getImageOrientation(dataUrl) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ src: dataUrl, isLandscape: img.naturalWidth > img.naturalHeight });
+      img.onerror = () => resolve({ src: dataUrl, isLandscape: false });
+      img.src = dataUrl;
+    });
+  }
+
+  async function renderPdfToPages(pdfDataUrl) {
+    const base64 = pdfDataUrl.includes(',') ? pdfDataUrl.split(',')[1] : pdfDataUrl;
+    const raw = atob(base64);
+    const uint8 = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) uint8[i] = raw.charCodeAt(i);
+
+    const pdfDoc = await window.pdfjsLib.getDocument({ data: uint8 }).promise;
+    const pages = [];
+    for (let p = 1; p <= pdfDoc.numPages; p++) {
+      const page = await pdfDoc.getPage(p);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      pages.push({ src: canvas.toDataURL('image/png'), isLandscape: canvas.width > canvas.height });
+    }
+    return pages;
+  }
+
+  async function triggerFinalPrint(id, asA4Grid = false) {
+    const job = jobs.find(j => j.id === id);
+    if (!job) return;
+
+    const origText = btnFinalPrint.textContent;
+    btnFinalPrint.disabled = true;
+    btnFinalPrint.textContent = 'Preparing print...';
+
+    try {
+      const smartOrient = !asA4Grid && autoOrientToggle.checked;
+      const resolvedFiles = await resolveJobFiles(job);
+      const printArea = document.getElementById('printCanvasArea');
+      const printablePages = [];
+
+      for (const f of resolvedFiles) {
+        const isImg = f.fileType && f.fileType.startsWith('image/');
+        const isPdf = (f.fileType && f.fileType.includes('pdf')) || (f.fileName && f.fileName.toLowerCase().endsWith('.pdf'));
+
+        if (isImg) {
+          const info = await getImageOrientation(f.dataUrl);
+          printablePages.push(info);
+        } else if (isPdf && window.pdfjsLib) {
+          const pdfPages = await renderPdfToPages(f.dataUrl);
+          printablePages.push(...pdfPages);
+        }
+      }
+
+      if (asA4Grid && printablePages.length >= 2) {
+        printArea.innerHTML = `<div class="print-a4-grid">${printablePages.map(p => `<img src="${p.src}">`).join('')}</div>`;
+      } else if (printablePages.length > 0) {
+        printArea.innerHTML = printablePages.map(p => {
+          const cls = (smartOrient && p.isLandscape) ? 'print-page-landscape' : 'print-page-portrait';
+          return `<div class="${cls}"><img src="${p.src}"></div>`;
+        }).join('');
+      } else {
+        alert('File-ta print-er jonno ready kora jayni.');
+        return;
+      }
+
+      if (db) await updateDoc(doc(db, "print_jobs", id), { status: 'printed' });
+      setTimeout(() => { window.print(); }, 250);
+    } catch (err) {
+      console.error(err);
+      alert('Print korte somoshya hoyeche! Save PDF/JPG button diye download kore print korun.');
+    } finally {
+      btnFinalPrint.disabled = false;
+      btnFinalPrint.textContent = origText;
+    }
+  }
+
+  btnFinalPrint.addEventListener('click', () => {
+    if (selectedJobId) triggerFinalPrint(selectedJobId, false);
+  });
+
+  btnPrintA4Grid.addEventListener('click', () => {
+    if (selectedJobId) triggerFinalPrint(selectedJobId, true);
+  });
+
+  const qrUrlInput = document.getElementById('qrUrlInput');
+  function renderQR() {
+    const container = document.getElementById('qrcode');
+    container.innerHTML = '';
+    if (window.QRCode) {
+      new QRCode(container, {
+        text: qrUrlInput.value.trim(),
+        width: 240, height: 240, colorDark: '#0f4c81', colorLight: '#ffffff'
+      });
+    }
+  }
+  document.getElementById('btnGenerateQR').addEventListener('click', renderQR);
+  renderQR();
+</script>
+</body>
+</html>
